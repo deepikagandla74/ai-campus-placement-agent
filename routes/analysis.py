@@ -6263,4 +6263,28 @@ def api_download_project_readme():
     return response
 
 
+@analysis_bp.route("/knowledge-base", methods=["GET"])
+def knowledge_base_view():
+    """Renders the placement knowledge base Q&A page."""
+    from utils.knowledge_base_service import list_knowledge_base_documents
+
+    docs = list_knowledge_base_documents()
+    return render_template("knowledge_base.html", documents=docs)
+
+
+@analysis_bp.route("/api/knowledge-base/ask", methods=["POST"])
+def api_knowledge_base_ask():
+    """Answers a placement question strictly from Markdown knowledge base documents."""
+    from utils.knowledge_base_service import answer_from_knowledge_base
+
+    payload = request.get_json(silent=True) or request.form
+    question = (payload.get("question", "") if payload else "").strip()
+    if not question:
+        return jsonify({"success": False, "error": "question is required."}), 400
+
+    result = answer_from_knowledge_base(question)
+    return jsonify({"success": True, **result}), 200
+
+
+
 
