@@ -1,0 +1,122 @@
+{
+  "title": "Online Interview Setup & Etiquette Checklist",
+  "subtitle": "Prepare your tech, environment, and etiquette the day before and the hour before your virtual interview.",
+  "checklist_groups": [
+    {
+      "id": "day_before",
+      "title": "The Day Before",
+      "items": [
+        {
+          "id": "db_internet",
+          "topic": "Internet",
+          "label": "Test primary Wi-Fi speed and keep a mobile hotspot backup ready."
+        },
+        {
+          "id": "db_charger",
+          "topic": "Charger",
+          "label": "Check that your laptop and phone chargers work and locate a nearby power outlet."
+        },
+        {
+          "id": "db_camera",
+          "topic": "Camera Angle",
+          "label": "Position your webcam at eye level (stack books or use a stand if needed)."
+        },
+        {
+          "id": "db_lighting",
+          "topic": "Lighting",
+          "label": "Arrange front-facing natural or desk lighting so your face is clear without harsh backlighting."
+        },
+        {
+          "id": "db_background",
+          "topic": "Background",
+          "label": "Choose a clean, quiet, distraction-free background."
+        },
+        {
+          "id": "db_audio",
+          "topic": "Audio",
+          "label": "Test your microphone and headphones on a quick test call to check clarity and echo."
+        },
+        {
+          "id": "db_dress",
+          "topic": "Dress",
+          "label": "Prepare neat, interview-appropriate attire so it is ready to wear."
+        },
+        {
+          "id": "db_documents",
+          "topic": "Documents",
+          "label": "Keep your resume PDF, ID proof, notepad, pen, and project links in one folder."
+        }
+      ]
+    },
+    {
+      "id": "hour_before",
+      "title": "The Hour Before",
+      "items": [
+        {
+          "id": "hb_charger",
+          "topic": "Charger",
+          "label": "Plug in your laptop charger and confirm your backup phone is charged."
+        },
+        {
+          "id": "hb_internet",
+          "topic": "Internet",
+          "label": "Close heavy downloads/streaming tabs and turn on Do Not Disturb."
+        },
+        {
+          "id": "hb_camera_lighting",
+          "topic": "Camera Angle & Lighting",
+          "label": "Open the meeting preview to verify eye-level framing, lighting, and background."
+        },
+        {
+          "id": "hb_audio",
+          "topic": "Audio",
+          "label": "Verify the correct microphone and speaker are selected and test mute/unmute."
+        },
+        {
+          "id": "hb_dress",
+          "topic": "Dress",
+          "label": "Do a quick attire check and keep a glass of water nearby."
+        },
+        {
+          "id": "hb_documents",
+          "topic": "Documents",
+          "label": "Open your resume PDF, key project links, and a blank notepad beside you."
+        }
+      ]
+    }
+  ],
+  "etiquette_guide": [
+    {
+      "id": "joining",
+      "title": "Joining",
+      "tips": [
+        "Join 5 to 10 minutes early so you have time to clear any browser or mic prompts.",
+        "Set your display name to your full name and greet the interviewer warmly."
+      ]
+    },
+    {
+      "id": "speaking",
+      "title": "Speaking",
+      "tips": [
+        "Look near the camera lens when answering, pause briefly after each question, and speak clearly.",
+        "Keep answers structured and check in if you are sharing code or a screen."
+      ]
+    },
+    {
+      "id": "technical_problems",
+      "title": "Handling Technical Problems",
+      "tips": [
+        "Stay calm if audio lags or video freezes; politely ask the interviewer to repeat the question.",
+        "Use the meeting chat to notify them if you need 30 seconds to switch to your mobile hotspot or rejoin."
+      ]
+    },
+    {
+      "id": "closing",
+      "title": "Closing",
+      "tips": [
+        "Ask one or two thoughtful questions about the role or team when invited.",
+        "Thank the interviewer for their time and wait for the farewell before leaving the call."
+      ]
+    }
+  ]
+}

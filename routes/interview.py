@@ -3544,6 +3544,49 @@ def api_generate_interview_plan():
     return jsonify(result), 200
 
 
+@interview_bp.route("/online-interview-checklist", methods=["GET"])
+def online_interview_checklist_view():
+    """Renders the data-driven online interview setup & etiquette checklist."""
+    from utils.online_interview_checklist_service import load_online_interview_content
+
+    content = load_online_interview_content()
+    ticked_ids = flask_session.get("online_interview_ticks", [])
+    return render_template(
+        "online_interview_checklist.html",
+        content=content,
+        ticked_ids=ticked_ids,
+    )
+
+
+@interview_bp.route("/api/online-interview-checklist/ticks", methods=["POST"])
+def api_save_online_interview_ticks():
+    """Persists checked item IDs in the user's current session."""
+    payload = request.get_json(silent=True) or {}
+    raw_ticks = payload.get("ticked_ids", []) if isinstance(payload, dict) else []
+    ticked_ids = [str(item) for item in raw_ticks if str(item).strip()]
+    flask_session["online_interview_ticks"] = ticked_ids
+    return jsonify({"success": True, "ticked_ids": ticked_ids}), 200
+
+
+@interview_bp.route("/online-interview-checklist/printable", methods=["GET"])
+def online_interview_checklist_printable():
+    """Downloads a printable HTML checklist containing unticked items."""
+    from utils.online_interview_checklist_service import build_printable_checklist
+
+    raw_param = request.args.get("ticked", "")
+    if raw_param:
+        ticked_ids = [s.strip() for s in raw_param.split(",") if s.strip()]
+    else:
+        ticked_ids = flask_session.get("online_interview_ticks", [])
+
+    printable = build_printable_checklist(ticked_ids=ticked_ids, only_unticked=True)
+    resp = make_response(printable["printable_html"])
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="online-interview-checklist.html"'
+    return resp
+
+
+
 @interview_bp.route("/api/interview-plan/restore", methods=["POST"])
 def api_restore_interview_plan():
     """Restores a saved interview plan and checklist ticks from JSON."""
@@ -3559,6 +3602,49 @@ def api_restore_interview_plan():
     if not result.get("success"):
         return jsonify(result), 400
     return jsonify(result), 200
+
+
+@interview_bp.route("/online-interview-checklist", methods=["GET"])
+def online_interview_checklist_view():
+    """Renders the data-driven online interview setup & etiquette checklist."""
+    from utils.online_interview_checklist_service import load_online_interview_content
+
+    content = load_online_interview_content()
+    ticked_ids = flask_session.get("online_interview_ticks", [])
+    return render_template(
+        "online_interview_checklist.html",
+        content=content,
+        ticked_ids=ticked_ids,
+    )
+
+
+@interview_bp.route("/api/online-interview-checklist/ticks", methods=["POST"])
+def api_save_online_interview_ticks():
+    """Persists checked item IDs in the user's current session."""
+    payload = request.get_json(silent=True) or {}
+    raw_ticks = payload.get("ticked_ids", []) if isinstance(payload, dict) else []
+    ticked_ids = [str(item) for item in raw_ticks if str(item).strip()]
+    flask_session["online_interview_ticks"] = ticked_ids
+    return jsonify({"success": True, "ticked_ids": ticked_ids}), 200
+
+
+@interview_bp.route("/online-interview-checklist/printable", methods=["GET"])
+def online_interview_checklist_printable():
+    """Downloads a printable HTML checklist containing unticked items."""
+    from utils.online_interview_checklist_service import build_printable_checklist
+
+    raw_param = request.args.get("ticked", "")
+    if raw_param:
+        ticked_ids = [s.strip() for s in raw_param.split(",") if s.strip()]
+    else:
+        ticked_ids = flask_session.get("online_interview_ticks", [])
+
+    printable = build_printable_checklist(ticked_ids=ticked_ids, only_unticked=True)
+    resp = make_response(printable["printable_html"])
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    resp.headers["Content-Disposition"] = 'attachment; filename="online-interview-checklist.html"'
+    return resp
+
 
 
 
