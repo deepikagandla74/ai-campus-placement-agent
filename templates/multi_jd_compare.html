@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+{% block title %}Multi-JD Skill Frequency Analyzer - AI Campus Placement Agent{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <div class="col-lg-10">
+      <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="fw-bold mb-1">
+              <i class="fa-solid fa-ranking-star text-primary me-2"></i>Multi-JD Requirement Ranker
+            </h2>
+            <p class="text-muted small mb-0">
+              Paste 2 to 10 job descriptions (with optional labels) to see which skills appear most often and which frequent requirements are missing from your resume.
+            </p>
+          </div>
+          <a href="/" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Back to Home</a>
+        </div>
+
+        <div class="mb-3">
+          <label for="multiJdResumeText" class="form-label fw-semibold">Your Resume Text (optional, for coverage check)</label>
+          <textarea id="multiJdResumeText" class="form-control form-control-sm" rows="3"
+            placeholder="Paste your resume text or skills list..."></textarea>
+        </div>
+
+        <div id="jdEntriesContainer" class="d-flex flex-column gap-3 mb-3"></div>
+
+        <div id="multiJdAlertBox" class="alert alert-warning d-none mb-3" role="alert"></div>
+
+        <div class="d-flex gap-2 flex-wrap">
+          <button type="button" id="btnAddJdPosting" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+            <i class="fa-solid fa-plus me-1"></i> Add Job Description
+          </button>
+          <button type="button" id="btnRunMultiJd" class="btn btn-primary rounded-pill px-4">
+            Rank Requirements
+          </button>
+        </div>
+      </div>
+
+      <div id="multiJdResultsCard" class="card border-0 shadow-sm rounded-4 p-4 d-none">
+        <h5 class="fw-bold mb-3">Ranked Requirements &amp; Resume Coverage</h5>
+        <div id="multiJdWarningsList" class="mb-3"></div>
+        <div id="multiJdFrequentMissing" class="mb-3"></div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr>
+                <th>Skill</th>
+                <th>Postings</th>
+                <th>Coverage</th>
+              </tr>
+            </thead>
+            <tbody id="multiJdTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const container = document.getElementById("jdEntriesContainer");
+    const addBtn = document.getElementById("btnAddJdPosting");
+    const runBtn = document.getElementById("btnRunMultiJd");
+    const alertBox = document.getElementById("multiJdAlertBox");
+    const resultsCard = document.getElementById("multiJdResultsCard");
+    const warningsList = document.getElementById("multiJdWarningsList");
+    const freqMissingEl = document.getElementById("multiJdFrequentMissing");
+    const tbody = document.getElementById("multiJdTableBody");
+
+    function addPostingRow(defaultLabel) {
+      const count = container.children.length;
+      if (count >= 10) return;
+      const idx = count + 1;
+      const wrap = document.createElement("div");
+      wrap.className = "border rounded-3 p-3 jd-posting-row";
+      wrap.innerHTML =
+        '<div class="d-flex justify-content-between align-items-center mb-2 gap-2">' +
+          '<input type="text" class="form-control form-control-sm jd-label-input" placeholder="Optional label (e.g. Google SDE)" value="' + (defaultLabel || "") + '">' +
+          '<button type="button" class="btn btn-sm btn-outline-danger btn-remove-jd">Remove</button>' +
+        "</div>" +
+        '<textarea class="form-control form-control-sm jd-text-input" rows="3" placeholder="Paste job description #' + idx + '..."></textarea>';
+      wrap.querySelector(".btn-remove-jd").addEventListener("click", function () {
+        if (container.children.length > 2) wrap.remove();
+      });
+      container.appendChild(wrap);
+    }
+
+    addPostingRow("Posting 1");
+    addPostingRow("Posting 2");
+    addBtn.addEventListener("click", function () { addPostingRow(""); });
+
+    runBtn.addEventListener("click", function () {
+      alertBox.classList.add("d-none");
+      const postings = Array.from(container.querySelectorAll(".jd-posting-row")).map(function (row) {
+        return {
+          label: row.querySelector(".jd-label-input").value,
+          text: row.querySelector(".jd-text-input").value
+        };
+      });
+
+      fetch("/api/multi-jd/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          job_descriptions: postings,
+          resume_text: document.getElementById("multiJdResumeText").value
+        })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success) {
+            alertBox.textContent = data.error || "Invalid input.";
+            alertBox.classList.remove("d-none");
+            resultsCard.classList.add("d-none");
+            return;
+          }
+
+          warningsList.innerHTML = (data.warnings || []).map(function (w) {
+            return '<div class="alert alert-warning py-1 px-2 small mb-1">' + w + "</div>";
+          }).join("");
+
+          if (data.frequent_missing && data.frequent_missing.length) {
+            freqMissingEl.innerHTML =
+              '<div class="alert alert-danger py-2 px-3 small mb-0"><strong>Frequent Missing Requirements:</strong> ' +
+              data.frequent_missing.map(function (m) { return m.skill + " (" + m.mention_count + "/" + m.total_postings + ")"; }).join(", ") +
+              "</div>";
+          } else {
+            freqMissingEl.innerHTML = "";
+          }
+
+          tbody.innerHTML = (data.ranked_requirements || []).map(function (item) {
+            const badge = item.covered_in_resume
+              ? '<span class="badge bg-success-subtle text-success">Covered</span>'
+              : (item.is_frequent_gap
+                ? '<span class="badge bg-danger-subtle text-danger">Frequent Gap</span>'
+                : '<span class="badge bg-secondary-subtle text-dark">Missing</span>');
+            return "<tr><td><strong>" + item.skill + "</strong></td><td>" +
+              item.mention_count + " / " + item.total_postings + " (" + item.mention_percentage + "%)</td><td>" + badge + "</td></tr>";
+          }).join("");
+
+          resultsCard.classList.remove("d-none");
+        })
+        .catch(function () {});
+    });
+  })();
+</script>
+{% endblock %}

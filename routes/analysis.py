@@ -6263,4 +6263,29 @@ def api_download_project_readme():
     return response
 
 
+@analysis_bp.route("/multi-jd-analyzer", methods=["GET"])
+def multi_jd_analyzer_view():
+    """Renders the Multi-JD Requirement Frequency & Coverage Analyzer page."""
+    return render_template("multi_jd_compare.html")
+
+
+@analysis_bp.route("/api/multi-jd/analyze", methods=["POST"])
+def api_multi_jd_analyze():
+    """Compares 2 to 10 job descriptions, merges aliases, and ranks requirements."""
+    from utils.multi_jd_analyzer import analyze_multiple_job_descriptions
+
+    payload = request.get_json(silent=True) or {}
+    job_descriptions = payload.get("job_descriptions", [])
+    resume_text = payload.get("resume_text", "")
+
+    result = analyze_multiple_job_descriptions(
+        job_descriptions=job_descriptions,
+        resume_text=resume_text,
+    )
+    if not result.get("success"):
+        return jsonify(result), 400
+    return jsonify(result), 200
+
+
+
 
