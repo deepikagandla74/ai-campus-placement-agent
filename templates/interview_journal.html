@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+{% block title %}Interview Question Journal - AI Campus Placement Agent{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="row justify-content-center">
+    <div class="col-lg-11">
+      <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div>
+            <h2 class="fw-bold mb-1">
+              <i class="fa-solid fa-book-journal-whills text-primary me-2"></i>Post-Interview Question Journal
+            </h2>
+            <p class="text-muted small mb-0">
+              Log questions after real interviews, spot recurring topics and tricky rounds, turn questions into practice items, and export/import JSON. All entries stay on your device unless you export them.
+            </p>
+          </div>
+          <div class="d-flex gap-2">
+            <button type="button" id="btnExportJournalJson" class="btn btn-sm btn-outline-success rounded-pill px-3">
+              <i class="fa-solid fa-download me-1"></i> Export JSON
+            </button>
+            <label for="importJournalFileInput" class="btn btn-sm btn-outline-secondary rounded-pill px-3 mb-0">
+              <i class="fa-solid fa-upload me-1"></i> Import JSON
+            </label>
+            <input type="file" id="importJournalFileInput" accept=".json,application/json" class="d-none">
+          </div>
+        </div>
+
+        <div id="journalAlertBox" class="alert d-none mb-3" role="alert"></div>
+
+        <form id="journalEntryForm" class="row g-3">
+          <input type="hidden" id="editingEntryId" value="">
+          <div class="col-md-3">
+            <label for="journalCompanyInput" class="form-label fw-semibold">Company</label>
+            <input type="text" id="journalCompanyInput" class="form-control" placeholder="e.g., Flipkart" required>
+          </div>
+          <div class="col-md-3">
+            <label for="journalRoleInput" class="form-label fw-semibold">Role</label>
+            <input type="text" id="journalRoleInput" class="form-control" placeholder="e.g., SDE Intern" required>
+          </div>
+          <div class="col-md-2">
+            <label for="journalRoundSelect" class="form-label fw-semibold">Round Type</label>
+            <select id="journalRoundSelect" class="form-select">
+              <option value="Technical">Technical</option>
+              <option value="Coding">Coding</option>
+              <option value="System Design">System Design</option>
+              <option value="HR">HR</option>
+              <option value="Behavioral">Behavioral</option>
+              <option value="Managerial">Managerial</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label for="journalQualitySelect" class="form-label fw-semibold">How It Went</label>
+            <select id="journalQualitySelect" class="form-select">
+              <option value="strong">Strong</option>
+              <option value="okay">Okay</option>
+              <option value="struggled">Struggled</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label for="journalOutcomeSelect" class="form-label fw-semibold">Outcome</label>
+            <select id="journalOutcomeSelect" class="form-select">
+              <option value="pending">Pending</option>
+              <option value="passed">Passed</option>
+              <option value="rejected">Rejected</option>
+              <option value="offer">Offer</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label for="journalQuestionsInput" class="form-label fw-semibold">Questions Asked (one per line)</label>
+            <textarea id="journalQuestionsInput" class="form-control" rows="3"
+              placeholder="e.g.&#10;Explain SQL indexing and B-trees&#10;Design a URL shortener" required></textarea>
+          </div>
+          <div class="col-12">
+            <label for="journalNotesInput" class="form-label fw-semibold">Answer Reflection Notes (optional)</label>
+            <input type="text" id="journalNotesInput" class="form-control" placeholder="What went well or what to improve...">
+          </div>
+          <div class="col-12 d-flex gap-2">
+            <button type="submit" id="btnSaveJournalEntry" class="btn btn-primary rounded-pill px-4">Save Entry</button>
+            <button type="button" id="btnCancelEditEntry" class="btn btn-outline-secondary rounded-pill px-3 d-none">Cancel Edit</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Patterns Card -->
+      <div class="row g-4 mb-4">
+        <div class="col-md-6">
+          <div class="card border-0 shadow-sm rounded-4 p-4 h-100" id="journalPatternsCard">
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-chart-simple text-primary me-2"></i>Observed Patterns</h5>
+            <div class="small mb-2 fw-semibold">Most Common Topics</div>
+            <div id="commonTopicsList" class="mb-3 text-muted small">No entries logged yet.</div>
+            <div class="small mb-2 fw-semibold">Rounds Where You Struggled</div>
+            <div id="struggledRoundsList" class="text-muted small">No struggled rounds recorded yet.</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="card border-0 shadow-sm rounded-4 p-4 h-100" id="journalPracticeCard">
+            <h5 class="fw-bold mb-3"><i class="fa-solid fa-dumbbell text-success me-2"></i>Practice Queue</h5>
+            <div id="practiceItemsList" class="d-flex flex-column gap-2 text-muted small">
+              Turn logged questions into practice items from any entry below.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Logged Entries -->
+      <div class="card border-0 shadow-sm rounded-4 p-4">
+        <h5 class="fw-bold mb-3">Logged Interviews</h5>
+        <div id="journalEntriesList" class="d-flex flex-column gap-3 text-muted small">
+          No interviews logged yet.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const STORAGE_KEY = "ai_campus_interview_journal_v1";
+    const TOPIC_KEYWORDS = {
+      "DSA & Algorithms": ["array", "tree", "graph", "dp", "dynamic programming", "linked list", "sorting", "binary search", "recursion", "hash", "dsa", "algorithm", "complexity"],
+      "Databases & SQL": ["sql", "database", "join", "index", "normalization", "acid", "transaction", "postgres", "mysql", "mongodb", "nosql"],
+      "System Design": ["system design", "scalability", "load balancer", "cache", "redis", "microservice", "rate limit", "sharding", "kafka", "architecture"],
+      "OOP & Core CS": ["oop", "polymorphism", "inheritance", "os", "operating system", "deadlock", "thread", "process", "tcp", "udp", "http", "networking"],
+      "Web & Backend": ["api", "rest", "flask", "django", "react", "javascript", "node", "python", "java", "authentication", "jwt"],
+      "Behavioral & HR": ["conflict", "team", "weakness", "strength", "challenge", "leadership", "why ", "tell me about", "mistake", "feedback"]
+    };
+
+    let state = { entries: [], practice_items: [] };
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.entries)) {
+          state = {
+            entries: parsed.entries,
+            practice_items: Array.isArray(parsed.practice_items) ? parsed.practice_items : []
+          };
+        }
+      }
+    } catch (e) {}
+
+    const alertBox = document.getElementById("journalAlertBox");
+    const form = document.getElementById("journalEntryForm");
+    const editingIdEl = document.getElementById("editingEntryId");
+    const companyEl = document.getElementById("journalCompanyInput");
+    const roleEl = document.getElementById("journalRoleInput");
+    const roundEl = document.getElementById("journalRoundSelect");
+    const qualityEl = document.getElementById("journalQualitySelect");
+    const outcomeEl = document.getElementById("journalOutcomeSelect");
+    const questionsEl = document.getElementById("journalQuestionsInput");
+    const notesEl = document.getElementById("journalNotesInput");
+    const cancelEditBtn = document.getElementById("btnCancelEditEntry");
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showAlert(msg, kind) {
+      alertBox.className = "alert alert-" + kind + " mb-3";
+      alertBox.textContent = msg;
+    }
+
+    function inferTopics(questions) {
+      const text = questions.join(" ").toLowerCase();
+      const topics = [];
+      Object.keys(TOPIC_KEYWORDS).forEach(function (topic) {
+        if (TOPIC_KEYWORDS[topic].some(function (kw) { return text.indexOf(kw) !== -1; })) {
+          topics.push(topic);
+        }
+      });
+      return topics.length ? topics : ["General"];
+    }
+
+    function renderAll() {
+      // Patterns
+      const topicCounts = {};
+      const roundStruggles = {};
+      state.entries.forEach(function (e) {
+        (e.topics || inferTopics(e.questions || [])).forEach(function (t) {
+          topicCounts[t] = (topicCounts[t] || 0) + 1;
+        });
+        if (e.answer_quality === "struggled" || e.outcome === "rejected") {
+          roundStruggles[e.round_type] = (roundStruggles[e.round_type] || 0) + 1;
+        }
+      });
+
+      const topicsEl = document.getElementById("commonTopicsList");
+      const sortedTopics = Object.entries(topicCounts).sort(function (a, b) { return b[1] - a[1]; });
+      topicsEl.innerHTML = sortedTopics.length
+        ? sortedTopics.map(function (kv) {
+            return '<span class="badge bg-primary-subtle text-primary me-1 mb-1">' + kv[0] + " (" + kv[1] + ")</span>";
+          }).join("")
+        : "No entries logged yet.";
+
+      const roundsEl = document.getElementById("struggledRoundsList");
+      const sortedRounds = Object.entries(roundStruggles).sort(function (a, b) { return b[1] - a[1]; });
+      roundsEl.innerHTML = sortedRounds.length
+        ? sortedRounds.map(function (kv) {
+            return '<span class="badge bg-warning-subtle text-dark me-1 mb-1">' + kv[0] + " (" + kv[1] + ")</span>";
+          }).join("")
+        : "No struggled rounds recorded yet.";
+
+      // Practice queue
+      const pracEl = document.getElementById("practiceItemsList");
+      if (!state.practice_items.length) {
+        pracEl.textContent = "Turn logged questions into practice items from any entry below.";
+      } else {
+        pracEl.innerHTML = "";
+        state.practice_items.forEach(function (item) {
+          const row = document.createElement("label");
+          row.className = "d-flex align-items-start gap-2 p-2 rounded-3 bg-light mb-0 text-dark";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.className = "form-check-input mt-1";
+          cb.checked = Boolean(item.practiced);
+          cb.addEventListener("change", function () {
+            item.practiced = cb.checked;
+            persist();
+          });
+          const span = document.createElement("span");
+          span.textContent = "[" + item.company + " - " + item.round_type + "] " + item.question;
+          row.appendChild(cb);
+          row.appendChild(span);
+          pracEl.appendChild(row);
+        });
+      }
+
+      // Entries list
+      const listEl = document.getElementById("journalEntriesList");
+      if (!state.entries.length) {
+        listEl.textContent = "No interviews logged yet.";
+        return;
+      }
+      listEl.innerHTML = "";
+      state.entries.forEach(function (entry) {
+        const card = document.createElement("div");
+        card.className = "border rounded-3 p-3 text-dark";
+        card.innerHTML =
+          '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">' +
+            '<div><strong>' + entry.company + "</strong> — " + entry.role +
+            ' <span class="badge bg-light text-dark border ms-1">' + entry.round_type + "</span>" +
+            ' <span class="badge bg-secondary-subtle text-dark ms-1">' + entry.answer_quality + "</span>" +
+            ' <span class="badge bg-info-subtle text-dark ms-1">' + entry.outcome + "</span></div>" +
+            '<div class="d-flex gap-2">' +
+              '<button type="button" class="btn btn-sm btn-outline-success btn-practice">To Practice</button>' +
+              '<button type="button" class="btn btn-sm btn-outline-primary btn-edit">Edit</button>' +
+              '<button type="button" class="btn btn-sm btn-outline-danger btn-delete">Delete</button>' +
+            "</div>" +
+          "</div>" +
+          '<ul class="mb-1">' + (entry.questions || []).map(function (q) { return "<li>" + q + "</li>"; }).join("") + "</ul>" +
+          (entry.answer_notes ? '<div class="text-muted small">Notes: ' + entry.answer_notes + "</div>" : "");
+
+        card.querySelector(".btn-practice").addEventListener("click", function () {
+          (entry.questions || []).forEach(function (q) {
+            const exists = state.practice_items.some(function (p) {
+              return p.source_entry_id === entry.id && p.question === q;
+            });
+            if (!exists) {
+              state.practice_items.push({
+                id: "prac_" + Math.random().toString(16).slice(2, 10),
+                source_entry_id: entry.id,
+                company: entry.company,
+                role: entry.role,
+                round_type: entry.round_type,
+                question: q,
+                practiced: false
+              });
+            }
+          });
+          persist();
+          renderAll();
+        });
+
+        card.querySelector(".btn-edit").addEventListener("click", function () {
+          editingIdEl.value = entry.id;
+          companyEl.value = entry.company;
+          roleEl.value = entry.role;
+          roundEl.value = entry.round_type;
+          qualityEl.value = entry.answer_quality;
+          outcomeEl.value = entry.outcome;
+          questionsEl.value = (entry.questions || []).join("\n");
+          notesEl.value = entry.answer_notes || "";
+          cancelEditBtn.classList.remove("d-none");
+        });
+
+        card.querySelector(".btn-delete").addEventListener("click", function () {
+          state.entries = state.entries.filter(function (e) { return e.id !== entry.id; });
+          state.practice_items = state.practice_items.filter(function (p) { return p.source_entry_id !== entry.id; });
+          persist();
+          renderAll();
+        });
+
+        listEl.appendChild(card);
+      });
+    }
+
+    cancelEditBtn.addEventListener("click", function () {
+      editingIdEl.value = "";
+      form.reset();
+      cancelEditBtn.classList.add("d-none");
+    });
+
+    form.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      const questions = questionsEl.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (!questions.length) {
+        showAlert("Please enter at least one question.", "warning");
+        return;
+      }
+      const editId = editingIdEl.value;
+      if (editId) {
+        const target = state.entries.find(function (e) { return e.id === editId; });
+        if (target) {
+          target.company = companyEl.value.trim();
+          target.role = roleEl.value.trim();
+          target.round_type = roundEl.value;
+          target.answer_quality = qualityEl.value;
+          target.outcome = outcomeEl.value;
+          target.questions = questions;
+          target.topics = inferTopics(questions);
+          target.answer_notes = notesEl.value.trim();
+        }
+        editingIdEl.value = "";
+        cancelEditBtn.classList.add("d-none");
+      } else {
+        state.entries.push({
+          id: "ij_" + Math.random().toString(16).slice(2, 10),
+          company: companyEl.value.trim(),
+          role: roleEl.value.trim(),
+          round_type: roundEl.value,
+          answer_quality: qualityEl.value,
+          outcome: outcomeEl.value,
+          questions: questions,
+          topics: inferTopics(questions),
+          answer_notes: notesEl.value.trim(),
+          logged_at: new Date().toISOString()
+        });
+      }
+      persist();
+      form.reset();
+      renderAll();
+    });
+
+    document.getElementById("btnExportJournalJson").addEventListener("click", function () {
+      const payload = { version: 1, exported_at: new Date().toISOString(), entries: state.entries, practice_items: state.practice_items };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "interview-question-journal.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById("importJournalFileInput").addEventListener("change", function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.entries)) {
+            throw new Error("Missing entries list.");
+          }
+          parsed.entries.forEach(function (entry) {
+            if (!entry || !entry.company || !entry.role || !entry.round_type || !Array.isArray(entry.questions) || !entry.questions.length) {
+              throw new Error("Invalid entry fields.");
+            }
+          });
+          state = {
+            entries: parsed.entries,
+            practice_items: Array.isArray(parsed.practice_items) ? parsed.practice_items : []
+          };
+          persist();
+          renderAll();
+          showAlert("Journal imported successfully.", "success");
+        } catch (err) {
+          showAlert("Invalid journal JSON file; existing data was not modified.", "danger");
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    renderAll();
+  })();
+</script>
+{% endblock %}

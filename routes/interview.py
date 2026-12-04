@@ -3544,6 +3544,25 @@ def api_generate_interview_plan():
     return jsonify(result), 200
 
 
+@interview_bp.route("/interview-journal", methods=["GET"])
+def interview_journal_view():
+    """Renders the local-first Post-Interview Question Journal page."""
+    return render_template("interview_journal.html")
+
+
+@interview_bp.route("/api/interview-journal/patterns", methods=["POST"])
+def api_interview_journal_patterns():
+    """Computes topic and struggled-round patterns from provided journal entries."""
+    from utils.interview_question_journal import compute_journal_patterns
+
+    payload = request.get_json(silent=True) or {}
+    entries = payload.get("entries") if isinstance(payload, dict) else []
+    if not isinstance(entries, list):
+        return jsonify({"success": False, "error": "entries must be a list."}), 400
+    return jsonify({"success": True, "patterns": compute_journal_patterns(entries)}), 200
+
+
+
 @interview_bp.route("/api/interview-plan/restore", methods=["POST"])
 def api_restore_interview_plan():
     """Restores a saved interview plan and checklist ticks from JSON."""
@@ -3559,6 +3578,25 @@ def api_restore_interview_plan():
     if not result.get("success"):
         return jsonify(result), 400
     return jsonify(result), 200
+
+
+@interview_bp.route("/interview-journal", methods=["GET"])
+def interview_journal_view():
+    """Renders the local-first Post-Interview Question Journal page."""
+    return render_template("interview_journal.html")
+
+
+@interview_bp.route("/api/interview-journal/patterns", methods=["POST"])
+def api_interview_journal_patterns():
+    """Computes topic and struggled-round patterns from provided journal entries."""
+    from utils.interview_question_journal import compute_journal_patterns
+
+    payload = request.get_json(silent=True) or {}
+    entries = payload.get("entries") if isinstance(payload, dict) else []
+    if not isinstance(entries, list):
+        return jsonify({"success": False, "error": "entries must be a list."}), 400
+    return jsonify({"success": True, "patterns": compute_journal_patterns(entries)}), 200
+
 
 
 
