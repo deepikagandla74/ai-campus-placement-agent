@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Static Portfolio Generator - AI Campus Placement Agent{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+  <div class="row g-4">
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm rounded-4 p-4">
+        <h2 class="fw-bold mb-1">
+          <i class="fa-solid fa-globe text-primary me-2"></i>Static Portfolio Site Generator
+        </h2>
+        <p class="text-muted small mb-3">
+          Generate an offline, mobile-friendly single-page HTML portfolio from your resume and export a ZIP ready for GitHub Pages. Phone, address, and email are excluded by default.
+        </p>
+
+        <div class="mb-3">
+          <label for="portfolioResumeText" class="form-label fw-semibold">1. Paste Resume Text (optional)</label>
+          <textarea id="portfolioResumeText" class="form-control form-control-sm" rows="4"
+            placeholder="Paste your resume text to auto-fill sections..."></textarea>
+          <button type="button" id="btnParsePortfolio" class="btn btn-sm btn-outline-primary rounded-pill px-3 mt-2">
+            Auto-fill from Resume
+          </button>
+        </div>
+
+        <hr>
+
+        <div class="mb-2">
+          <label for="pfName" class="form-label fw-semibold small">Display Name</label>
+          <input type="text" id="pfName" class="form-control form-control-sm" value="{{ initial_portfolio.name|default('') }}">
+        </div>
+        <div class="mb-2">
+          <label for="pfAbout" class="form-label fw-semibold small">About</label>
+          <textarea id="pfAbout" class="form-control form-control-sm" rows="2">{{ initial_portfolio.about|default('') }}</textarea>
+        </div>
+        <div class="mb-2">
+          <label for="pfSkills" class="form-label fw-semibold small">Skills (comma-separated)</label>
+          <input type="text" id="pfSkills" class="form-control form-control-sm"
+            value="{{ (initial_portfolio.skills or [])|join(', ') }}">
+        </div>
+        <div class="mb-2">
+          <label for="pfProjects" class="form-label fw-semibold small">Projects (one per line)</label>
+          <textarea id="pfProjects" class="form-control form-control-sm" rows="3">{{ (initial_portfolio.projects or [])|join('\n') }}</textarea>
+        </div>
+        <div class="mb-2">
+          <label for="pfEducation" class="form-label fw-semibold small">Education (one per line)</label>
+          <textarea id="pfEducation" class="form-control form-control-sm" rows="2">{{ (initial_portfolio.education or [])|join('\n') }}</textarea>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-4">
+            <label for="pfTheme" class="form-label fw-semibold small">Theme</label>
+            <select id="pfTheme" class="form-select form-select-sm">
+              {% for key, meta in themes.items() %}
+              <option value="{{ key }}">{{ meta.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="pfGithub" class="form-label fw-semibold small">GitHub URL</label>
+            <input type="text" id="pfGithub" class="form-control form-control-sm" value="{{ initial_portfolio.github|default('') }}">
+          </div>
+          <div class="col-md-4">
+            <label for="pfLinkedin" class="form-label fw-semibold small">LinkedIn URL</label>
+            <input type="text" id="pfLinkedin" class="form-control form-control-sm" value="{{ initial_portfolio.linkedin|default('') }}">
+          </div>
+        </div>
+
+        <div class="border rounded-3 p-2 mb-3 bg-light small">
+          <div class="fw-semibold mb-1">Optional Contact Details (excluded by default)</div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" id="optIncludeEmail">
+            <label class="form-check-label" for="optIncludeEmail">Include Email</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" id="optIncludePhone">
+            <label class="form-check-label" for="optIncludePhone">Include Phone</label>
+          </div>
+          <div class="form-check form-check-inline">
+            <input class="form-check-input" type="checkbox" id="optIncludeAddress">
+            <label class="form-check-label" for="optIncludeAddress">Include Address</label>
+          </div>
+          <div class="row g-2 mt-1">
+            <div class="col-4"><input type="text" id="pfEmail" class="form-control form-control-sm" placeholder="Email" value="{{ initial_portfolio.email|default('') }}"></div>
+            <div class="col-4"><input type="text" id="pfPhone" class="form-control form-control-sm" placeholder="Phone" value="{{ initial_portfolio.phone|default('') }}"></div>
+            <div class="col-4"><input type="text" id="pfAddress" class="form-control form-control-sm" placeholder="Address" value="{{ initial_portfolio.address|default('') }}"></div>
+          </div>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="button" id="btnPreviewPortfolio" class="btn btn-outline-primary rounded-pill px-3">Update Preview</button>
+          <button type="button" id="btnExportPortfolioZip" class="btn btn-success rounded-pill px-4">
+            <i class="fa-solid fa-file-zipper me-1"></i> Export ZIP
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="card border-0 shadow-sm rounded-4 p-3 h-100">
+        <h6 class="fw-bold mb-2">Live Preview</h6>
+        <iframe id="portfolioPreviewFrame" title="Portfolio Preview" class="w-100 border rounded-3" style="min-height: 540px;"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    function collectPayload() {
+      return {
+        theme: document.getElementById("pfTheme").value,
+        include_email: document.getElementById("optIncludeEmail").checked,
+        include_phone: document.getElementById("optIncludePhone").checked,
+        include_address: document.getElementById("optIncludeAddress").checked,
+        portfolio: {
+          name: document.getElementById("pfName").value,
+          about: document.getElementById("pfAbout").value,
+          skills: document.getElementById("pfSkills").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
+          projects: document.getElementById("pfProjects").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean),
+          education: document.getElementById("pfEducation").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean),
+          github: document.getElementById("pfGithub").value,
+          linkedin: document.getElementById("pfLinkedin").value,
+          email: document.getElementById("pfEmail").value,
+          phone: document.getElementById("pfPhone").value,
+          address: document.getElementById("pfAddress").value
+        }
+      };
+    }
+
+    document.getElementById("btnParsePortfolio").addEventListener("click", function () {
+      fetch("/api/portfolio-generator/parse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume_text: document.getElementById("portfolioResumeText").value })
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data.success || !data.portfolio) return;
+          const p = data.portfolio;
+          document.getElementById("pfName").value = p.name || "";
+          document.getElementById("pfAbout").value = p.about || "";
+          document.getElementById("pfSkills").value = (p.skills || []).join(", ");
+          document.getElementById("pfProjects").value = (p.projects || []).join("\n");
+          document.getElementById("pfEducation").value = (p.education || []).join("\n");
+          document.getElementById("pfGithub").value = p.github || "";
+          document.getElementById("pfLinkedin").value = p.linkedin || "";
+          document.getElementById("pfEmail").value = p.email || "";
+          document.getElementById("pfPhone").value = p.phone || "";
+          document.getElementById("pfAddress").value = p.address || "";
+        });
+    });
+
+    document.getElementById("btnPreviewPortfolio").addEventListener("click", function () {
+      fetch("/api/portfolio-generator/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectPayload())
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.success) {
+            document.getElementById("portfolioPreviewFrame").srcdoc = data.html;
+          }
+        });
+    });
+
+    document.getElementById("btnExportPortfolioZip").addEventListener("click", function () {
+      fetch("/api/portfolio-generator/export-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(collectPayload())
+      })
+        .then(function (r) { return r.blob(); })
+        .then(function (blob) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "portfolio-site.zip";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        });
+    });
+  })();
+</script>
+{% endblock %}
