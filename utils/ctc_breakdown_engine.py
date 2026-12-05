@@ -11,7 +11,32 @@ EDUCATIONAL_ESTIMATE_DISCLAIMER = (
     "annexure, perquisites, state Professional Tax rules, and statutory tax slabs."
 )
 
-NEW_REGIME_STANDARD_DEDUCTION_INR = 75000.0
+FINANCIAL_YEAR_ASSUMPTIONS = {
+    "FY 2024-25": {
+        "standard_deduction_inr": 75000.0,
+        "rebate_limit_inr": 700000.0,
+        "maximum_rebate_inr": 25000.0,
+        "slabs": [
+            (300000.0, 0.00), (700000.0, 0.05),
+            (1000000.0, 0.10), (1200000.0, 0.15),
+            (1500000.0, 0.20), (float("inf"), 0.30),
+        ],
+    },
+    "FY 2025-26": {
+        "standard_deduction_inr": 75000.0,
+        "rebate_limit_inr": 1200000.0,
+        "maximum_rebate_inr": 60000.0,
+        "slabs": [
+            (400000.0, 0.00), (800000.0, 0.05),
+            (1200000.0, 0.10), (1600000.0, 0.15),
+            (2000000.0, 0.20), (2400000.0, 0.25),
+            (float("inf"), 0.30),
+        ],
+    },
+}
+
+DEFAULT_FINANCIAL_YEAR = "FY 2025-26"
+
 STATUTORY_EPF_MONTHLY_CAP_INR = 1800.0
 GRATUITY_RATE_ON_BASIC = 0.0481  # 15 / (26 * 12) ≈ 4.8077%
 
@@ -43,40 +68,33 @@ def _parse_bounded_float(
     return val
 
 
-def _estimate_new_regime_annual_tax(taxable_income: float) -> float:
-    """
-    Illustrative Indian New Tax Regime progressive slab calculation with
-    Section 87A zero-tax rebate up to ₹12,00,000 net taxable income + 4% cess.
-    """
-    if taxable_income <= 1200000.0:
-        return 0.0
-
-    slabs: List[Tuple[float, float]] = [
-        (400000.0, 0.00),
-        (800000.0, 0.05),
-        (1200000.0, 0.10),
-        (1600000.0, 0.15),
-        (2000000.0, 0.20),
-        (2400000.0, 0.25),
-        (float("inf"), 0.30),
-    ]
+def _estimate_new_regime_annual_tax(
+    taxable_income: float,
+    financial_year: str = DEFAULT_FINANCIAL_YEAR,
+) -> float:
+    """Estimate new-regime tax, rebate, marginal relief and cess."""
+    assumptions = FINANCIAL_YEAR_ASSUMPTIONS.get(financial_year)
+    if assumptions is None:
+        raise CTCCalculatorError("Unsupported financial year.")
 
     tax = 0.0
-    prev_limit = 0.0
-    for upper, rate in slabs:
-        if taxable_income <= prev_limit:
+    previous_limit = 0.0
+    for upper_limit, rate in assumptions["slabs"]:
+        if taxable_income <= previous_limit:
             break
-        band = min(taxable_income, upper) - prev_limit
-        tax += band * rate
-        prev_limit = upper
+        taxable_band = min(taxable_income, upper_limit) - previous_limit
+        tax += taxable_band * rate
+        previous_limit = upper_limit
 
-    # Marginal relief near ₹12,00,000 threshold
-    excess_over_rebate = taxable_income - 1200000.0
-    if tax > excess_over_rebate:
-        tax = excess_over_rebate
+    rebate_limit = assumptions["rebate_limit_inr"]
+    maximum_rebate = assumptions["maximum_rebate_inr"]
+    if taxable_income <= rebate_limit:
+        tax = max(0.0, tax - maximum_rebate)
+    else:
+        tax = min(tax, taxable_income - rebate_limit)
 
-    cess = tax * 0.04
-    return round(tax + cess, 2)
+    return round(tax * 1.04, 2)
+
 
 
 def calculate_indian_ctc_breakdown(payload: Dict[str, Any]) -> Dict[str, Any]:
@@ -91,6 +109,13 @@ def calculate_indian_ctc_breakdown(payload: Dict[str, Any]) -> Dict[str, Any]:
     """
     if not isinstance(payload, dict):
         raise CTCCalculatorError("Invalid CTC breakdown payload.")
+
+    financial_year = str(
+        payload.get("financial_year") or DEFAULT_FINANCIAL_YEAR
+    ).strip()
+    if financial_year not in FINANCIAL_YEAR_ASSUMPTIONS:
+        raise CTCCalculatorError("Unsupported financial year.")
+    tax_assumptions = FINANCIAL_YEAR_ASSUMPTIONS[financial_year]
 
     company_name = str(payload.get("company_name") or "Target Employer").strip()[:120]
     ctc_lpa = _parse_bounded_float(
@@ -155,12 +180,12 @@ def calculate_indian_ctc_breakdown(payload: Dict[str, Any]) -> Dict[str, Any]:
     prof_tax_annual = prof_tax_monthly * 12.0
 
     # Taxable salary on fixed gross after ₹75,000 Standard Deduction & Professional Tax
-    standard_deduction_applied = min(fixed_annual_gross, NEW_REGIME_STANDARD_DEDUCTION_INR)
+    standard_deduction_applied = min(fixed_annual_gross, tax_assumptions["standard_deduction_inr"])
     net_taxable_fixed_income = max(
         0.0,
         fixed_annual_gross - standard_deduction_applied - prof_tax_annual,
     )
-    estimated_annual_income_tax = _estimate_new_regime_annual_tax(net_taxable_fixed_income)
+    estimated_annual_income_tax = _estimate_new_regime_annual_tax(net_taxable_fixed_income, financial_year)
 
     # Monthly cashflow figures
     monthly_pre_tax_fixed = round(fixed_annual_gross / 12.0, 2)
@@ -230,7 +255,25 @@ def calculate_indian_ctc_breakdown(payload: Dict[str, Any]) -> Dict[str, Any]:
         "disclaimer": EDUCATIONAL_ESTIMATE_DISCLAIMER,
         "is_educational_estimate": True,
         "company_name": company_name,
+        "financial_year": financial_year,
+        "tax_assumptions": {
+            "standard_deduction_inr": tax_assumptions["standard_deduction_inr"],
+            "rebate_limit_inr": tax_assumptions["rebate_limit_inr"],
+            "maximum_rebate_inr": tax_assumptions["maximum_rebate_inr"],
+            "slab_boundaries_inr": [
+                limit for limit, _ in tax_assumptions["slabs"]
+                if limit != float("inf")
+            ],
+            "slabs": [
+                {
+                    "upper_limit_inr": limit if limit != float("inf") else None,
+                    "rate_pct": rate * 100,
+                }
+                for limit, rate in tax_assumptions["slabs"]
+            ],
+        },
         "inputs": {
+            "financial_year": financial_year,
             "ctc_lpa": ctc_lpa,
             "basic_pct": basic_pct_of_fixed,
             "variable_pct": variable_pct_of_ctc,
@@ -275,6 +318,7 @@ def export_ctc_breakdown(
             "",
             f"> **{disclaimer}**",
             "",
+            f"- **Financial Year:** {breakdown['financial_year']}",
             f"- **Headline Annual CTC:** ₹{s['total_ctc_inr']:,.2f} ({breakdown['inputs']['ctc_lpa']:.2f} LPA)",
             f"- **Fixed Annual Gross:** ₹{s['fixed_annual_gross_inr']:,.2f} ({s['fixed_share_of_ctc_pct']}% of CTC)",
             f"- **Estimated Monthly Pre-Tax Fixed:** ₹{s['monthly_pre_tax_fixed_inr']:,.2f}",
@@ -314,6 +358,7 @@ def export_ctc_breakdown(
         output = io.StringIO()
         writer = csv.writer(output)
         writer.writerow(["Disclaimer", disclaimer])
+        writer.writerow(["Financial Year", breakdown["financial_year"]])
         writer.writerow(["Company", company, "Headline CTC (INR)", s["total_ctc_inr"]])
         writer.writerow([])
         writer.writerow(["Component", "Category", "Annual_INR", "Monthly_INR"])

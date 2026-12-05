@@ -37,6 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
       basic_pct: parseFloat(document.getElementById("ctcBasicPct")?.value || "50"),
       pf_mode: document.getElementById("ctcPfMode")?.value || "twelve_pct_basic",
       professional_tax_monthly: parseFloat(document.getElementById("ctcProfTax")?.value || "200"),
+      financial_year: document.getElementById("ctcFinancialYear")?.value || "FY 2025-26",
       ...(format ? { format } : {}),
     };
   }
@@ -74,6 +75,34 @@ document.addEventListener("DOMContentLoaded", () => {
         Employee PF: <strong>₹${formatInr(s.monthly_employee_pf_inr)}/mo</strong> •
         Professional Tax: <strong>₹${formatInr(s.monthly_professional_tax_inr)}/mo</strong> •
         Est. Income Tax: <strong>₹${formatInr(s.monthly_income_tax_inr)}/mo</strong>`;
+    }
+    const assumptions = bd.tax_assumptions || {};
+    const yearSelect = document.getElementById("ctcFinancialYear");
+    if (yearSelect && bd.financial_year) yearSelect.value = bd.financial_year;
+
+    const yearLabel = document.getElementById("ctcFinancialYearLabel");
+    const standardDeduction = document.getElementById("ctcStandardDeduction");
+    const rebateLimit = document.getElementById("ctcRebateLimit");
+    const maximumRebate = document.getElementById("ctcMaximumRebate");
+    const slabBoundaries = document.getElementById("ctcTaxSlabBoundaries");
+
+    if (yearLabel) yearLabel.textContent = bd.financial_year || "";
+    if (standardDeduction) standardDeduction.textContent = `\u20B9${formatInr(assumptions.standard_deduction_inr || 0)}`;
+    if (rebateLimit) rebateLimit.textContent = `\u20B9${formatInr(assumptions.rebate_limit_inr || 0)}`;
+    if (maximumRebate) maximumRebate.textContent = `\u20B9${formatInr(assumptions.maximum_rebate_inr || 0)}`;
+    if (slabBoundaries) {
+      let previousLimit = 0;
+      const slabs = assumptions.slabs || [];
+      slabBoundaries.textContent = slabs.map((slab) => {
+        const upper = slab.upper_limit_inr;
+        const range = upper === null
+          ? `Above \u20B9${formatInr(previousLimit)}`
+          : previousLimit === 0
+            ? `Up to \u20B9${formatInr(upper)}`
+            : `\u20B9${formatInr(previousLimit + 1)}?\u20B9${formatInr(upper)}`;
+        if (upper !== null) previousLimit = upper;
+        return `${range}: ${slab.rate_pct}%`;
+      }).join("; ");
     }
   }
 
@@ -120,6 +149,9 @@ document.addEventListener("DOMContentLoaded", () => {
     a.remove();
     window.URL.revokeObjectURL(url);
   }
+
+  const financialYearSelect = document.getElementById("ctcFinancialYear");
+  if (financialYearSelect) financialYearSelect.addEventListener("change", recalculate);
 
   if (form) {
     form.addEventListener("submit", async (e) => {

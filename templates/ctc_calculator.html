@@ -109,6 +109,15 @@
           </div>
           <div class="card-body vstack gap-3">
             <div>
+              <label for="ctcFinancialYear" class="form-label small fw-semibold">Financial Year</label>
+              <select class="form-select form-select-sm" id="ctcFinancialYear" name="financial_year">
+                <option value="FY 2024-25" {% if selected_financial_year == "FY 2024-25" %}selected{% endif %}>FY 2024-25</option>
+                <option value="FY 2025-26" {% if selected_financial_year == "FY 2025-26" %}selected{% endif %}>FY 2025-26</option>
+              </select>
+              <div class="form-text">Tax slabs, rebate limits and standard deduction follow the selected year.</div>
+            </div>
+
+            <div>
               <label for="ctcCompanyName" class="form-label small fw-semibold">Offer / Company Label</label>
               <input type="text" class="form-control form-control-sm" id="ctcCompanyName" name="company_name"
                 value="Product Tech Offer">
@@ -194,6 +203,29 @@
               </tbody>
             </table>
           </div>
+          <div class="card-body border-top bg-body-tertiary small" id="ctcFinancialYearSummary">
+            <strong>Tax assumptions for <span id="ctcFinancialYearLabel">{{ breakdown.financial_year }}</span></strong>
+            <div class="mt-2">
+              Standard deduction:
+              <strong id="ctcStandardDeduction">&#8377;{{ "{:,.0f}".format(breakdown.tax_assumptions.standard_deduction_inr) }}</strong>
+              <span class="mx-1">&bull;</span>
+              Section 87A rebate threshold:
+              <strong id="ctcRebateLimit">&#8377;{{ "{:,.0f}".format(breakdown.tax_assumptions.rebate_limit_inr) }}</strong>
+              <span class="mx-1">&bull;</span>
+              Maximum rebate:
+              <strong id="ctcMaximumRebate">&#8377;{{ "{:,.0f}".format(breakdown.tax_assumptions.maximum_rebate_inr) }}</strong>
+            </div>
+            <div class="mt-1">
+              Applicable tax slabs and rates:
+              <span id="ctcTaxSlabBoundaries">
+                {% for limit in breakdown.tax_assumptions.slab_boundaries_inr %}
+                  &#8377;{{ "{:,.0f}".format(limit) }}{% if not loop.last %}, {% endif %}
+                {% endfor %}
+                and above
+              </span>
+            </div>
+          </div>
+
           <div class="card-footer bg-body-tertiary small" id="ctcDeductionsFooter">
             <strong>Deduction & Tax Notes:</strong>
             Standard Deduction (New Regime): <strong>₹{{ "{:,.0f}".format(breakdown.summary.standard_deduction_inr)
