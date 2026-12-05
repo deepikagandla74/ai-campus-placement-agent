@@ -1,0 +1,27 @@
+/*
+ * High-Zoom (200%+) Responsive Layout Rules (#1305)
+ * Ensures navigation, forms, and primary action buttons wrap cleanly
+ * without clipping or horizontal overflow when zoomed to 200%.
+ */
+
+@media (max-width: 768px), (min-resolution: 1.5dppx) {
+  .navbar-nav,
+  .action-bar,
+  .form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .btn,
+  button[type="submit"] {
+    min-height: 44px;
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  .table-responsive {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+}
