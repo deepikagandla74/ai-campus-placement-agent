@@ -43,6 +43,7 @@ from utils.proxy_security import (
     get_client_ip,
     get_configured_base_url,
 )
+from utils.text_sanitizer import is_safe_url
 from utils.migrations import run_database_migrations, get_migration_status
 import config
 from utils.email_service import EmailNotificationService
@@ -156,39 +157,43 @@ def api_session_status():
     Returns current session authentication status, inactivity duration, and remaining seconds.
     Does NOT bump last_activity so periodic client polling does not prevent inactivity logout.
     """
+    from utils.session_timeout_service import compute_session_countdown, get_session_timing_config
+
+    timing = get_session_timing_config(current_app.config)
+    timeout_seconds = timing["timeout_seconds"]
+    warning_seconds = timing["warning_seconds"]
     user_id = flask_session.get("user_id")
-    timeout_seconds = current_app.config.get("SESSION_TIMEOUT_SECONDS", getattr(config, "SESSION_TIMEOUT_SECONDS", 1800))
-    warning_seconds = current_app.config.get("SESSION_WARNING_SECONDS", getattr(config, "SESSION_WARNING_SECONDS", 120))
 
     if not user_id:
         return jsonify({
             "authenticated": False,
             "timeout_seconds": timeout_seconds,
             "warning_seconds": warning_seconds,
+            "keepalive_interval_seconds": timing["keepalive_interval_seconds"],
+            "draft_autosave_ms": timing["draft_autosave_ms"],
             "remaining_seconds": 0,
             "warning": False,
             "expired": False,
         })
 
     now = time.time()
-    last_activity = flask_session.get("last_activity", now)
-    try:
-        last_act_float = float(last_activity)
-    except (ValueError, TypeError):
-        last_act_float = now
+    if "last_activity" not in flask_session:
         flask_session["last_activity"] = now
+    countdown = compute_session_countdown(
+        flask_session.get("last_activity"),
+        now=now,
+        timeout_seconds=timeout_seconds,
+        warning_seconds=warning_seconds,
+    )
 
-    inactivity_seconds = max(0, int(now - last_act_float))
-    remaining_seconds = max(0, int(timeout_seconds - inactivity_seconds))
-    is_expired = remaining_seconds <= 0
-    is_warning = not is_expired and remaining_seconds <= warning_seconds
-
-    if is_expired:
+    if countdown["expired"]:
         flask_session.clear()
         return jsonify({
             "authenticated": False,
             "timeout_seconds": timeout_seconds,
             "warning_seconds": warning_seconds,
+            "keepalive_interval_seconds": timing["keepalive_interval_seconds"],
+            "draft_autosave_ms": timing["draft_autosave_ms"],
             "remaining_seconds": 0,
             "warning": False,
             "expired": True,
@@ -200,9 +205,11 @@ def api_session_status():
         "user_name": flask_session.get("user_name", ""),
         "timeout_seconds": timeout_seconds,
         "warning_seconds": warning_seconds,
-        "inactivity_seconds": inactivity_seconds,
-        "remaining_seconds": remaining_seconds,
-        "warning": is_warning,
+        "keepalive_interval_seconds": timing["keepalive_interval_seconds"],
+        "draft_autosave_ms": timing["draft_autosave_ms"],
+        "inactivity_seconds": countdown["inactivity_seconds"],
+        "remaining_seconds": countdown["remaining_seconds"],
+        "warning": countdown["warning"],
         "expired": False,
     })
 
@@ -213,9 +220,12 @@ def api_session_keep_alive():
     Extends the current session by refreshing last_activity to the current timestamp.
     Returns 401 if already expired or unauthenticated.
     """
+    from utils.session_timeout_service import compute_session_countdown, get_session_timing_config
+
+    timing = get_session_timing_config(current_app.config)
+    timeout_seconds = timing["timeout_seconds"]
+    warning_seconds = timing["warning_seconds"]
     user_id = flask_session.get("user_id")
-    timeout_seconds = current_app.config.get("SESSION_TIMEOUT_SECONDS", getattr(config, "SESSION_TIMEOUT_SECONDS", 1800))
-    warning_seconds = current_app.config.get("SESSION_WARNING_SECONDS", getattr(config, "SESSION_WARNING_SECONDS", 120))
 
     if not user_id:
         return jsonify({
@@ -225,13 +235,14 @@ def api_session_keep_alive():
         }), 401
 
     now = time.time()
-    last_activity = flask_session.get("last_activity", now)
-    try:
-        last_act_float = float(last_activity)
-    except (ValueError, TypeError):
-        last_act_float = now
+    countdown = compute_session_countdown(
+        flask_session.get("last_activity", now),
+        now=now,
+        timeout_seconds=timeout_seconds,
+        warning_seconds=warning_seconds,
+    )
 
-    if (now - last_act_float) > timeout_seconds:
+    if (now - float(flask_session.get("last_activity", now) or now)) > timeout_seconds and countdown["expired"]:
         flask_session.clear()
         resp = jsonify({
             "status": "error",
@@ -243,12 +254,20 @@ def api_session_keep_alive():
         return resp
 
     flask_session["last_activity"] = now
+    auth_session_id = flask_session.get("auth_session_id")
+    if auth_session_id:
+        try:
+            touch_auth_session(auth_session_id, user_id)
+        except Exception:
+            pass
     return jsonify({
         "status": "ok",
         "message": "Session extended successfully.",
         "remaining_seconds": timeout_seconds,
         "timeout_seconds": timeout_seconds,
         "warning_seconds": warning_seconds,
+        "keepalive_interval_seconds": timing["keepalive_interval_seconds"],
+        "draft_autosave_ms": timing["draft_autosave_ms"],
     })
 
 
@@ -268,6 +287,7 @@ def api_session_logout():
     })
     resp.delete_cookie(current_app.config.get("SESSION_COOKIE_NAME", "session"))
     resp.set_cookie("interview_drafts_cleared", "1", max_age=60, path="/")
+    resp.set_cookie("session_drafts_cleared", "1", max_age=60, path="/")
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     resp.headers["Pragma"] = "no-cache"
     return resp
@@ -276,6 +296,7 @@ def api_session_logout():
 @auth_bp.route("/logout", methods=["GET", "POST"])
 def logout():
     was_expired = request.args.get("expired") == "1"
+    next_url = request.args.get("next", "")
     current_user_id = flask_session.get("user_id")
     current_session_id = flask_session.get("auth_session_id")
     if current_user_id and current_session_id:
@@ -283,10 +304,18 @@ def logout():
     flask_session.clear()
     if was_expired:
         flash("Your session has expired due to inactivity. Please log in again.", "warning")
-        resp = make_response(redirect(url_for("login")))
+        safe_next = (
+            next_url
+            if (next_url and next_url.startswith("/") and not next_url.startswith("//") and is_safe_url(next_url))
+            else None
+        )
+        target = url_for("login", next=safe_next, expired="1") if safe_next else url_for("login", expired="1")
+        resp = make_response(redirect(target))
+        resp.set_cookie("session_expired_preserve_drafts", "1", max_age=120, path="/")
     else:
         flash("You have been logged out.", "success")
         resp = make_response(redirect(url_for("index")))
+        resp.set_cookie("session_drafts_cleared", "1", max_age=60, path="/")
     resp.delete_cookie(current_app.config.get("SESSION_COOKIE_NAME", "session"))
     resp.set_cookie("interview_drafts_cleared", "1", max_age=60, path="/")
     resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"

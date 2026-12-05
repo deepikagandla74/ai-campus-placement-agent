@@ -2894,7 +2894,21 @@ textarea:focus-visible {
 [data-bs-theme="dark"] .stage-badge-rejected {
   color: #ea868f;
 }
-/* Session Expiration & Automatic Logout Modal */
+/* Session Expiration & Non-Blocking Warning Banner (#1239) */
+.session-warning-toast {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 1065;
+  max-width: 22rem;
+  border-radius: 0.875rem;
+  border-width: 1.5px;
+}
+
+.session-countdown-timer-inline {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
 #sessionExpiryModal .modal-content {
   border-radius: 1rem;
   overflow: hidden;

@@ -144,7 +144,9 @@
   .mobile-action-bar,
   .progress-overlay,
   #sessionExpiryModal,
+  #sessionExpiryBanner,
   .session-warning-toast,
+  .session-draft-restore-banner,
   .alert-dismissible .btn-close {
     display: none !important;
     visibility: hidden !important;

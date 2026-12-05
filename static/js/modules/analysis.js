@@ -903,6 +903,9 @@ export function initFormUpload() {
       if (draftRestoredAlert) draftRestoredAlert.classList.add("d-none");
       if (analysisDraftStatusBadge) analysisDraftStatusBadge.classList.add("d-none");
       if (resumeDraftPrivacyWarning) resumeDraftPrivacyWarning.classList.add("d-none");
+      if (window.SessionDraftManager && uploadForm) {
+        window.SessionDraftManager.clearFormDrafts(uploadForm);
+      }
     } catch (err) {
       console.warn("Unable to clear analysis form draft:", err);
     }
@@ -1437,6 +1440,14 @@ export function initFormUpload() {
         .then(async (response) => {
           const data = await response.json();
           if (run.stopped) return;
+          if (response.status === 401 || data.error === "session_expired" || data.error === "unauthorized") {
+            if (window.SessionDraftManager) {
+              window.SessionDraftManager.markFormPendingSubmit(uploadForm, window.location.pathname);
+            }
+            const nextUrl = `${window.location.pathname || "/"}${window.location.search || ""}`;
+            window.location.href = `/login?next=${encodeURIComponent(nextUrl)}`;
+            return;
+          }
           if (!response.ok || !data.success) {
             throw new Error(data.error || "Batch comparison failed.");
           }
@@ -1772,6 +1783,15 @@ export function initFormUpload() {
           const retryTime = formatCountdown(data.retry_after || data.retry_after_seconds || 60);
           const msg = data.message || `You have temporarily exceeded the request rate limit. You can try again in ${retryTime}.`;
           showPipelineError(msg, "Rate Limit");
+          return;
+        }
+
+        if (response.status === 401 || data.error === "session_expired" || data.error === "unauthorized") {
+          if (window.SessionDraftManager) {
+            window.SessionDraftManager.markFormPendingSubmit(uploadForm, window.location.pathname);
+          }
+          const nextUrl = `${window.location.pathname || "/"}${window.location.search || ""}`;
+          window.location.href = `/login?next=${encodeURIComponent(nextUrl)}`;
           return;
         }
 

@@ -7502,9 +7502,10 @@ function initSessionTimeout() {
 
   let timeoutSeconds = 1800;
   let warningSeconds = 120;
+  let keepAliveIntervalMs = 60000;
   let remainingSeconds = 1800;
   let countdownTimer = null;
-  let isModalVisible = false;
+  let isWarningVisible = false;
   let lastKeepAlivePing = Date.now();
 
   function formatTime(secs) {
@@ -7513,104 +7514,74 @@ function initSessionTimeout() {
     return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
   }
 
-  function ensureModal() {
-    let modalEl = document.getElementById("sessionExpiryModal");
-    if (!modalEl) {
-      modalEl = document.createElement("div");
-      modalEl.id = "sessionExpiryModal";
-      modalEl.className = "modal fade";
-      modalEl.setAttribute("tabindex", "-1");
-      modalEl.setAttribute("role", "dialog");
-      modalEl.setAttribute("aria-modal", "true");
-      modalEl.setAttribute("aria-labelledby", "sessionExpiryModalLabel");
-      modalEl.setAttribute("aria-describedby", "sessionExpiryModalDesc");
-      modalEl.setAttribute("data-bs-backdrop", "static");
-      modalEl.setAttribute("data-bs-keyboard", "false");
+  function ensureWarningBanner() {
+    let bannerEl = document.getElementById("sessionExpiryBanner");
+    if (!bannerEl) {
+      bannerEl = document.createElement("aside");
+      bannerEl.id = "sessionExpiryBanner";
+      bannerEl.className = "session-warning-toast card border-warning shadow-lg d-none";
+      bannerEl.setAttribute("role", "status");
+      bannerEl.setAttribute("aria-live", "polite");
+      bannerEl.setAttribute("aria-labelledby", "sessionExpiryBannerLabel");
 
-      modalEl.innerHTML = `
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content shadow-lg border-warning">
-            <div class="modal-header bg-warning bg-opacity-10 border-warning">
-              <h5 class="modal-title text-warning-emphasis d-flex align-items-center" id="sessionExpiryModalLabel">
-                <i class="fa-solid fa-triangle-exclamation me-2 text-warning fs-4" aria-hidden="true"></i>
-                Session Expiration Warning
-              </h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" id="btnSessionDismiss"></button>
+      bannerEl.innerHTML = `
+        <div class="card-body p-3">
+          <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <i class="fa-solid fa-clock text-warning fs-5" aria-hidden="true"></i>
+              <h6 class="mb-0 fw-bold text-warning-emphasis" id="sessionExpiryBannerLabel">
+                Session Expiring Soon
+              </h6>
             </div>
-            <div class="modal-body py-4">
-              <p id="sessionExpiryModalDesc" class="mb-3 text-body">
-                You have been inactive for a while. For your security, your session will automatically expire in:
-              </p>
-              <div class="text-center my-3">
-                <div class="display-6 fw-bold text-danger session-countdown-timer" id="sessionCountdownDisplay" aria-live="polite">
-                  02:00
-                </div>
-                <p class="text-muted small mt-2">Would you like to stay logged in or log out now?</p>
-              </div>
-            </div>
-            <div class="modal-footer bg-light bg-opacity-50 justify-content-between">
-              <a href="/logout?expired=0" class="btn btn-outline-secondary" id="btnSessionLogout">
-                <i class="fa-solid fa-right-from-bracket me-1" aria-hidden="true"></i> Log Out Now
-              </a>
-              <button type="button" class="btn btn-primary fw-semibold" id="btnExtendSession">
-                <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i> Stay Logged In
-              </button>
-            </div>
+            <button type="button" class="btn-close btn-sm" aria-label="Dismiss warning" id="btnSessionDismiss"></button>
+          </div>
+          <p class="small text-body mb-2" id="sessionExpiryModalDesc">
+            Your session will expire in
+            <strong class="text-danger session-countdown-timer-inline" id="sessionCountdownDisplay">${formatTime(warningSeconds)}</strong>
+            due to inactivity. Unsaved text in this tab is saved automatically.
+          </p>
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <a href="/logout?expired=0" class="btn btn-sm btn-outline-secondary" id="btnSessionLogout">
+              Log Out
+            </a>
+            <button type="button" class="btn btn-sm btn-primary fw-semibold" id="btnExtendSession">
+              <i class="fa-solid fa-rotate me-1" aria-hidden="true"></i> Stay signed in
+            </button>
           </div>
         </div>
       `;
-      document.body.appendChild(modalEl);
+      document.body.appendChild(bannerEl);
 
-      const btnExtend = modalEl.querySelector("#btnExtendSession");
+      const btnExtend = bannerEl.querySelector("#btnExtendSession");
       if (btnExtend) {
         btnExtend.addEventListener("click", () => {
           extendSession();
         });
       }
 
-      const btnDismiss = modalEl.querySelector("#btnSessionDismiss");
+      const btnDismiss = bannerEl.querySelector("#btnSessionDismiss");
       if (btnDismiss) {
         btnDismiss.addEventListener("click", () => {
-          extendSession();
+          hideWarningBanner();
         });
       }
     }
-    return modalEl;
+    return bannerEl;
   }
 
-  function showWarningModal() {
-    if (isModalVisible) return;
-    isModalVisible = true;
-    const modalEl = ensureModal();
-
-    if (window.bootstrap && bootstrap.Modal) {
-      const bsModal = bootstrap.Modal.getOrCreateInstance(modalEl);
-      bsModal.show();
-    } else {
-      modalEl.classList.add("show");
-      modalEl.style.display = "block";
-      document.body.classList.add("modal-open");
-    }
-
-    const btnExtend = modalEl.querySelector("#btnExtendSession");
-    if (btnExtend) {
-      setTimeout(() => btnExtend.focus(), 150);
-    }
+  function showWarningBanner() {
+    if (isWarningVisible) return;
+    isWarningVisible = true;
+    const bannerEl = ensureWarningBanner();
+    bannerEl.classList.remove("d-none");
   }
 
-  function hideWarningModal() {
-    if (!isModalVisible) return;
-    isModalVisible = false;
-    const modalEl = document.getElementById("sessionExpiryModal");
-    if (!modalEl) return;
-
-    if (window.bootstrap && bootstrap.Modal) {
-      const bsModal = bootstrap.Modal.getInstance(modalEl);
-      if (bsModal) bsModal.hide();
-    } else {
-      modalEl.classList.remove("show");
-      modalEl.style.display = "none";
-      document.body.classList.remove("modal-open");
+  function hideWarningBanner() {
+    if (!isWarningVisible) return;
+    isWarningVisible = false;
+    const bannerEl = document.getElementById("sessionExpiryBanner");
+    if (bannerEl) {
+      bannerEl.classList.add("d-none");
     }
   }
 
@@ -7626,7 +7597,11 @@ function initSessionTimeout() {
 
   function handleExpired() {
     if (countdownTimer) clearInterval(countdownTimer);
-    window.location.href = "/logout?expired=1";
+    if (window.SessionDraftManager && typeof window.SessionDraftManager.flushAllDrafts === "function") {
+      window.SessionDraftManager.flushAllDrafts(window.location.pathname);
+    }
+    const nextPath = `${window.location.pathname || "/"}${window.location.search || ""}`;
+    window.location.href = `/logout?expired=1&next=${encodeURIComponent(nextPath)}`;
   }
 
   function extendSession() {
@@ -7647,7 +7622,7 @@ function initSessionTimeout() {
         if (data.status === "ok") {
           remainingSeconds = data.remaining_seconds || timeoutSeconds;
           lastKeepAlivePing = Date.now();
-          hideWarningModal();
+          hideWarningBanner();
         } else {
           handleExpired();
         }
@@ -7667,16 +7642,17 @@ function initSessionTimeout() {
       }
 
       timeoutSeconds = data.timeout_seconds || 1800;
-      warningSeconds = data.warning_seconds || 120;
+      warningSeconds = data.warning_seconds ?? 120;
+      keepAliveIntervalMs = Math.max(5000, Number(data.keepalive_interval_seconds || 60) * 1000);
       remainingSeconds = data.remaining_seconds || timeoutSeconds;
 
-      ensureModal();
+      ensureWarningBanner();
 
       countdownTimer = setInterval(() => {
         remainingSeconds -= 1;
 
         if (remainingSeconds <= warningSeconds && remainingSeconds > 0) {
-          showWarningModal();
+          showWarningBanner();
           updateCountdownDisplay();
         } else if (remainingSeconds <= 0) {
           updateCountdownDisplay();
@@ -7686,9 +7662,9 @@ function initSessionTimeout() {
 
       const activityEvents = ["click", "keydown", "submit"];
       const onUserActivity = () => {
-        if (isModalVisible) return;
+        if (isWarningVisible) return;
         const now = Date.now();
-        if (now - lastKeepAlivePing >= 60000) {
+        if (now - lastKeepAlivePing >= keepAliveIntervalMs) {
           lastKeepAlivePing = now;
           fetch("/api/session/keep-alive", {
             method: "POST",

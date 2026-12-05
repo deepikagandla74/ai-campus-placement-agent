@@ -1359,6 +1359,17 @@ export function initMockInterview() {
       }
     }
 
+    // Preserve answer draft in sessionStorage until the server confirms submission (#1239)
+    if (window.SessionDraftManager && answerInput && answer) {
+      window.SessionDraftManager.saveFieldDraft({
+        id: answerInput.id,
+        name: answerInput.name,
+        tagName: answerInput.tagName,
+        value: answer,
+        getAttribute: (attr) => answerInput.getAttribute(attr),
+      });
+    }
+
     // Clear draft for this question upon submission (#475)
     const questionIndex = parseInt(chatForm.getAttribute("data-question-index") || "0", 10);
     clearDraftForQuestion(questionIndex);
@@ -1459,10 +1470,31 @@ export function initMockInterview() {
         return;
       }
 
+      if (response.status === 401 || result.error === "session_expired" || result.error === "unauthorized") {
+        if (window.SessionDraftManager && answerInput && answer) {
+          window.SessionDraftManager.saveFieldDraft({
+            id: answerInput.id,
+            name: answerInput.name,
+            tagName: answerInput.tagName,
+            value: answer,
+            getAttribute: (attr) => answerInput.getAttribute(attr),
+          });
+        }
+        appendChatBubble("Your session expired. Redirecting to login cleanly — your typed answer is preserved.", "agent");
+        const nextUrl = `${window.location.pathname || "/"}${window.location.search || ""}`;
+        window.location.href = `/login?next=${encodeURIComponent(nextUrl)}`;
+        return;
+      }
+
       if (result.error) {
         appendChatBubble(`Error: ${result.error}`, "agent");
         resetInputs();
         return;
+      }
+
+      // Clear sessionStorage draft once server accepts the submission (#1239)
+      if (window.SessionDraftManager && answerInput) {
+        window.SessionDraftManager.clearFieldDraft(answerInput);
       }
 
       // Display dynamic feedback scores on dashboard panels
