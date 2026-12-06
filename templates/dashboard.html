@@ -500,6 +500,7 @@
             {% if result.interview_questions and not (result.failed_sections and 'interview_questions' in
             result.failed_sections) %}
             <!-- Existing successful Interview Questions markup renders here unchanged -->
+            {% with speech_bar_id='dashboard_iq' %}{% include "_speech_controls_bar.html" %}{% endwith %}
             <ul class="list-group list-group-flush">
               {% for q in result.interview_questions %}
               <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
@@ -507,13 +508,23 @@
                   <span class="badge bg-secondary me-2">{{ q.category if q is mapping else 'Interview' }}</span>
                   <span class="suggestion-text">{{ q.question if q is mapping else q }}</span>
                 </div>
-                <button type="button"
-                  class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
-                  data-copy-text="{{ (q.question if q is mapping else q)|e }}"
-                  title="Copy interview question"
-                  aria-label="Copy interview question">
-                  <i class="fa-regular fa-copy" aria-hidden="true"></i>
-                </button>
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                  <button type="button"
+                    class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 btn-listen-question"
+                    data-question-text="{{ (q.question if q is mapping else q)|e }}"
+                    title="Listen to interview question"
+                    aria-label="Listen to interview question"
+                    aria-pressed="false">
+                    <i class="fa-solid fa-volume-high me-1" aria-hidden="true"></i> Listen
+                  </button>
+                  <button type="button"
+                    class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
+                    data-copy-text="{{ (q.question if q is mapping else q)|e }}"
+                    title="Copy interview question"
+                    aria-label="Copy interview question">
+                    <i class="fa-regular fa-copy" aria-hidden="true"></i>
+                  </button>
+                </div>
               </li>
               {% endfor %}
             </ul>
@@ -7049,11 +7060,20 @@
                   Interview Prep Questions</h6>
                 <ul class="mb-0 small list-unstyled">
                   {% for question in w.interview_questions %}
-                  <li class="mb-1"><label class="form-check-label d-flex align-items-start"><input type="checkbox"
+                  <li class="mb-1 d-flex justify-content-between align-items-start gap-2"><label class="form-check-label d-flex align-items-start"><input type="checkbox"
                         class="form-check-input roadmap-task-check me-2 flex-shrink-0 mt-1"
                         data-analysis-id="{{ analysis_id }}"
                         data-task-id="{{ w.week|replace(' ', '_') }}_q_{{ loop.index }}"
-                        aria-label="Mark task completed: {{ question|escape }}"><span>{{ question }}</span></label></li>
+                        aria-label="Mark task completed: {{ question|escape }}"><span>{{ question }}</span></label>
+                    <button type="button"
+                      class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 flex-shrink-0 btn-listen-question"
+                      data-question-text="{{ question|e }}"
+                      title="Listen to interview question"
+                      aria-label="Listen to interview question"
+                      aria-pressed="false">
+                      <i class="fa-solid fa-volume-high me-1" aria-hidden="true"></i> Listen
+                    </button>
+                  </li>
                   {% endfor %}
                 </ul>
                 {% endif %}
@@ -9049,6 +9069,7 @@
   </script>
   <script src="{{ url_for('static', filename='js/sw_update.js') }}"></script>
   {% include "_reading_comfort_panel.html" %}
+<script src="{{ url_for('static', filename='js/question_speech.js') }}"></script>
 </body>
 
 </html>

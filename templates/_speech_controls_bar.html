@@ -1,0 +1,33 @@
+<div class="speech-controls-wrapper mb-3">
+  <div class="speech-controls-bar d-flex flex-wrap align-items-center gap-2 p-2 bg-light rounded-3 border small"
+    role="region" aria-label="Question audio controls">
+    <span class="fw-semibold text-secondary">
+      <i class="fa-solid fa-volume-high text-primary me-1" aria-hidden="true"></i> Audio Settings:
+    </span>
+    <div class="d-flex align-items-center gap-1">
+      <label class="text-muted mb-0" for="speechRateSelect_{{ speech_bar_id|default('main') }}">Speed</label>
+      <select class="form-select form-select-sm rounded-pill speech-rate-select"
+        id="speechRateSelect_{{ speech_bar_id|default('main') }}" aria-label="Speech speed" style="width: auto;">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+      </select>
+    </div>
+    <div class="d-flex align-items-center gap-1">
+      <label class="text-muted mb-0" for="speechVoiceSelect_{{ speech_bar_id|default('main') }}">Voice</label>
+      <select class="form-select form-select-sm rounded-pill speech-voice-select"
+        id="speechVoiceSelect_{{ speech_bar_id|default('main') }}" aria-label="Speech voice" style="max-width: 210px;">
+        <option value="">Default Voice</option>
+      </select>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0 btn-stop-question-speech"
+      aria-label="Stop speaking">
+      <i class="fa-solid fa-stop me-1" aria-hidden="true"></i> Stop
+    </button>
+  </div>
+  <div class="speech-unavailable-note alert alert-secondary py-2 px-3 small mb-0 d-none rounded-3" role="note">
+    <i class="fa-solid fa-circle-info me-1" aria-hidden="true"></i>
+    Audio playback is unavailable because your browser does not support built-in speech synthesis.
+  </div>
+</div>

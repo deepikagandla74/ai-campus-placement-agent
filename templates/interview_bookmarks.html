@@ -221,6 +221,7 @@
     </div>
 
     <!-- Bookmarks Grid -->
+    {% with speech_bar_id='bookmarks' %}{% include "_speech_controls_bar.html" %}{% endwith %}
     <div id="bookmarksGrid" class="row g-4 {% if not bookmarks or bookmarks|length == 0 %}d-none{% endif %}">
       {% for b in bookmarks %}
       <div class="col-md-6 bookmark-col" 
@@ -284,6 +285,11 @@
           <!-- Action Footer -->
           <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-2 flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 btn-listen-question"
+                      data-question-text="{{ b.question_text|escape }}"
+                      title="Listen to question" aria-label="Listen to question" aria-pressed="false">
+                <i class="fa-solid fa-volume-high me-1" aria-hidden="true"></i> Listen
+              </button>
               <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 btn-copy-question" 
                       data-question="{{ b.question_text|escape }}"
                       title="Copy question text to clipboard">
@@ -488,5 +494,6 @@
       });
     });
   </script>
+<script src="{{ url_for('static', filename='js/question_speech.js') }}"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}HR Question Answer Bank — AI Campus Placement{% endblock %}
+{% block title %}HR Question Answer Bank — AI Campus Placement<script src="{{ url_for('static', filename='js/question_speech.js') }}"></script>
+{% endblock %}
 
 {% block content %}
 <div class="container py-4" id="hrBankApp">
@@ -131,6 +132,7 @@
   </div>
 
   <!-- Questions List Accordion -->
+  {% with speech_bar_id='hr_bank' %}{% include "_speech_controls_bar.html" %}{% endwith %}
   <div class="accordion hr-questions-accordion d-flex flex-column gap-3" id="hrQuestionsAccordion">
     {% for item in answers %}
       {% set qid = item.question_id %}
@@ -152,6 +154,12 @@
             <div>
               <span class="badge bg-light text-dark border me-2 small">{{ item.category }}</span>
               <h5 class="fw-bold text-dark d-inline mb-0 align-middle">{{ loop.index }}. {{ item.question_text }}</h5>
+              <button type="button" class="btn btn-sm btn-outline-primary rounded-pill py-0 px-2 ms-2 btn-listen-question"
+                data-question-text="{{ item.question_text|escape }}"
+                onclick="event.stopPropagation();"
+                title="Listen to HR question" aria-label="Listen to HR question" aria-pressed="false">
+                <i class="fa-solid fa-volume-high me-1" aria-hidden="true"></i> Listen
+              </button>
             </div>
           </div>
 
@@ -520,4 +528,5 @@
     }
   }
 </script>
+<script src="{{ url_for('static', filename='js/question_speech.js') }}"></script>
 {% endblock %}
