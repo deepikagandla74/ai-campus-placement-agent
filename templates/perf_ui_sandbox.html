@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+    <title>Client-Side DOM Virtualization & Debounce Sandbox</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg border-bottom mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">AI Campus Placement Agent</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="/" class="btn btn-outline-secondary btn-sm">Resume Analyzer</a>
+                <a href="/perf-ui-sandbox" class="btn btn-primary btn-sm">DOM Virtualization Sandbox</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container pb-5">
+        <div class="mb-4">
+            <h1 class="h3 mb-1">Client-Side DOM Virtualization & Debounce Sandbox</h1>
+            <p class="text-muted mb-0">
+                Verifies <code>PerfDomUtils</code>: <strong>180ms trailing debounce</strong>,
+                <code>AbortController</code> in-flight request cancellation, <code>requestAnimationFrame</code> batch
+                DOM commits, and <strong>O(1) windowed list rendering</strong> across thousands of records.
+            </p>
+        </div>
+
+        <div id="uiSandboxAlertBanner" class="alert d-none" role="status" aria-live="polite"></div>
+
+        <!-- Live Frontend Performance Telemetry KPIs -->
+        <div class="row g-3 mb-4" aria-live="polite">
+            <div class="col-6 col-md-3">
+                <div class="card border-primary text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-primary">Matched Dataset Rows</div>
+                    <div id="kpiSandboxTotalRows" class="h4 fw-bold text-primary font-monospace mb-0">0</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-success text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-success">Mounted DOM Nodes</div>
+                    <div id="kpiSandboxDomNodes" class="h4 fw-bold text-success font-monospace mb-0">0</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-warning text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-warning-emphasis">Aborted Stale Requests</div>
+                    <div id="kpiSandboxAborted" class="h4 fw-bold text-warning-emphasis font-monospace mb-0">0</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-info text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-info-emphasis">rAF Batches Flushed</div>
+                    <div id="kpiSandboxRafBatches" class="h4 fw-bold text-info-emphasis font-monospace mb-0">0</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 1: 180ms Debounced + AbortController Filter Controls -->
+        <section class="card shadow-sm mb-4">
+            <div class="card-header">
+                <h2 class="h5 mb-0">1. Debounced (180ms) & AbortController-Backed Filter Bar</h2>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-5">
+                        <label for="sandboxSearchInput" class="form-label small fw-semibold">
+                            Instant Search (Company, Roll No, or Stage)
+                        </label>
+                        <input type="text" class="form-control form-control-sm" id="sandboxSearchInput"
+                            placeholder="Type rapidly to test 180ms debounce & AbortController...">
+                    </div>
+                    <div class="col-md-3">
+                        <label for="sandboxBranchSelect" class="form-label small fw-semibold">Branch Filter</label>
+                        <select id="sandboxBranchSelect" class="form-select form-select-sm">
+                            <option value="ALL" selected>All Branches</option>
+                            {% for b in branches %}
+                            <option value="{{ b }}">{{ b }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="sandboxDatasetSizeSelect" class="form-label small fw-semibold">Simulated Dataset
+                            Size</label>
+                        <select id="sandboxDatasetSizeSelect" class="form-select form-select-sm">
+                            <option value="1000">1,000 Records</option>
+                            <option value="5000" selected>5,000 Records</option>
+                            <option value="15000">15,000 Records</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Step 2: Windowed List Viewport -->
+        <section class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h2 class="h5 mb-0">2. Windowed Virtual Viewport (420px Height, 44px Row Height)</h2>
+                <span id="sandboxSliceRangeBadge" class="badge bg-secondary font-monospace">Rows 0–0</span>
+            </div>
+            <div class="card-body p-0">
+                <div id="windowedPlacementViewport" style="height: 420px;" role="region"
+                    aria-label="Virtualized placement records viewport"></div>
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/perf_dom_utils.js') }}"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const {
+                escapeHtml,
+                createCancellableDebouncedFetcher,
+                createRafBatchScheduler,
+                createWindowedListRenderer,
+            } = window.PerfDomUtils;
+
+            const searchInput = document.getElementById("sandboxSearchInput");
+            const branchSelect = document.getElementById("sandboxBranchSelect");
+            const sizeSelect = document.getElementById("sandboxDatasetSizeSelect");
+            const viewportEl = document.getElementById("windowedPlacementViewport");
+            const alertBanner = document.getElementById("uiSandboxAlertBanner");
+
+            const kpiScheduler = createRafBatchScheduler();
+
+            const fetcher = createCancellableDebouncedFetcher({
+                delayMs: 180,
+                onAbort: ({ totalAborted }) => {
+                    kpiScheduler.schedule("aborted", () => {
+                        document.getElementById("kpiSandboxAborted").textContent = String(totalAborted);
+                    });
+                },
+            });
+
+            const windowedList = createWindowedListRenderer({
+                viewportEl,
+                rowHeight: 44,
+                overscan: 4,
+                items: [],
+                renderRowHtml: (item, idx, rowHeight) => `
+          <div
+            class="d-flex justify-content-between align-items-center px-3 border-bottom small"
+            style="height: ${rowHeight}px;">
+            <div>
+              <span class="font-monospace text-muted me-2">#${idx + 1}</span>
+              <strong class="font-monospace">${escapeHtml(item.roll_no)}</strong>
+              <span class="badge bg-light text-dark border ms-1">${escapeHtml(item.branch)}</span>
+              <span class="ms-2 fw-semibold">${escapeHtml(item.company)}</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 font-monospace">
+              <span>CGPA ${item.cgpa}</span>
+              <span class="badge bg-primary">${item.ctc_lpa} LPA</span>
+              <span class="badge bg-success">${escapeHtml(item.status)}</span>
+            </div>
+          </div>`,
+                onRenderStats: ({ totalItems, renderedNodes, startIndex, endIndex, rafBatches }) => {
+                    kpiScheduler.schedule("slice-stats", () => {
+                        document.getElementById("kpiSandboxTotalRows").textContent = String(totalItems);
+                        document.getElementById("kpiSandboxDomNodes").textContent = String(renderedNodes);
+                        document.getElementById("kpiSandboxRafBatches").textContent = String(rafBatches);
+                        document.getElementById(
+                            "sandboxSliceRangeBadge"
+                        ).textContent = `Rows ${totalItems ? startIndex + 1 : 0}–${endIndex}`;
+                    });
+                },
+            });
+
+            async function reloadDataset() {
+                const params = new URLSearchParams({
+                    total: sizeSelect.value || "5000",
+                    q: searchInput.value || "",
+                    branch: branchSelect.value || "ALL",
+                });
+
+                const resp = await fetcher.request(`/api/perf-ui-sandbox/items?${params.toString()}`);
+                if (!resp) return; // Aborted in-flight request
+
+                const data = await resp.json();
+                if (!resp.ok || !data.success) {
+                    alertBanner.className = "alert alert-danger";
+                    alertBanner.textContent = data.message || "Unable to load sandbox dataset.";
+                    return;
+                }
+
+                alertBanner.classList.add("d-none");
+                windowedList.setItems(data.items || []);
+            }
+
+            searchInput.addEventListener("input", reloadDataset);
+            branchSelect.addEventListener("change", reloadDataset);
+            sizeSelect.addEventListener("change", reloadDataset);
+
+            reloadDataset();
+        });
+    </script>
+</body>
+
+</html>
