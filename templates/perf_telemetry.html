@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+    <title>Live Route Latency, Status & Tracemalloc Telemetry Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg border-bottom mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">AI Campus Placement Agent</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="/" class="btn btn-outline-secondary btn-sm">Resume Analyzer</a>
+                <a href="/perf-telemetry" class="btn btn-primary btn-sm">Live Telemetry</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container pb-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+            <div>
+                <h1 class="h3 mb-1">Live Route Latency, Status & <code>tracemalloc</code> Telemetry</h1>
+                <p class="text-muted mb-0">
+                    Rolling ring-buffer window (<code>N={{ snapshot.window_size }}</code> samples/route) tracking
+                    <strong>p50 / p95 / p99</strong> latency, HTTP status distributions, and Python heap allocation
+                    deltas.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="form-check form-switch mb-0 me-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="toggleTelemetryAutoRefresh"
+                        checked>
+                    <label class="form-check-label small" for="toggleTelemetryAutoRefresh">Auto-Refresh (3s)</label>
+                </div>
+                <button type="button" id="btnRefreshTelemetryNow" class="btn btn-outline-secondary btn-sm">
+                    Refresh Now
+                </button>
+                <a href="/api/perf-telemetry/export.json" class="btn btn-outline-primary btn-sm">
+                    Export Snapshot (.json)
+                </a>
+                <button type="button" id="btnResetTelemetryRing" class="btn btn-outline-danger btn-sm">
+                    Reset Ring Buffer
+                </button>
+            </div>
+        </div>
+
+        <div id="telemetryAlertBanner" class="alert d-none" role="status" aria-live="polite"></div>
+
+        <!-- Global Rolling KPI Cards -->
+        <div class="row g-3 mb-4" aria-live="polite">
+            <div class="col-6 col-md-3">
+                <div class="card border-primary text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-primary">Observed Requests</div>
+                    <div id="kpiTelTotalRequests" class="h4 fw-bold text-primary mb-0">
+                        {{ snapshot.summary.total_requests }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-success text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-success">Rolling p50 / p95 / p99</div>
+                    <div id="kpiTelPercentiles" class="h5 fw-bold text-success font-monospace mt-1 mb-0">
+                        {{ snapshot.summary.p50_ms }} / {{ snapshot.summary.p95_ms }} / {{ snapshot.summary.p99_ms }} ms
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-info text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-info-emphasis">HTTP Status Classes</div>
+                    <div id="kpiTelStatusClasses" class="small fw-bold font-monospace text-info-emphasis mt-1 mb-0">
+                        2xx:{{ snapshot.summary.status_classes['2xx'] }} | 4xx:{{ snapshot.summary.status_classes['4xx']
+                        }} | 5xx:{{ snapshot.summary.status_classes['5xx'] }}
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-warning text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-warning-emphasis">Avg Request Alloc Delta</div>
+                    <div id="kpiTelAllocDelta" class="h4 fw-bold text-warning-emphasis font-monospace mb-0">
+                        {{ snapshot.summary.avg_alloc_delta_kib }} KiB
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Per-Route Telemetry Breakdown Table -->
+        <section class="card shadow-sm">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h2 class="h5 mb-0">Per-Route Latency Percentiles, Status Distribution & Memory Deltas</h2>
+                <span class="small text-muted font-monospace" id="telUpdatedTimestamp">
+                    Updated: {{ snapshot.generated_at_utc }}
+                </span>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped table-hover align-middle small mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Route</th>
+                                <th class="text-end">Reqs</th>
+                                <th class="text-end">p50 (ms)</th>
+                                <th class="text-end">p95 (ms)</th>
+                                <th class="text-end">p99 (ms)</th>
+                                <th>Status Distribution</th>
+                                <th class="text-end">Avg Alloc Δ (KiB)</th>
+                                <th class="text-end">Peak Alloc Δ (KiB)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="telemetryRoutesTableBody">
+                            {% if snapshot.routes %}
+                            {% for r in snapshot.routes %}
+                            <tr>
+                                <td class="font-monospace fw-semibold">{{ r.route_key }}</td>
+                                <td class="text-end font-monospace">{{ r.total_requests }}</td>
+                                <td class="text-end font-monospace">{{ r.p50_ms }}</td>
+                                <td class="text-end font-monospace fw-bold">{{ r.p95_ms }}</td>
+                                <td class="text-end font-monospace text-danger">{{ r.p99_ms }}</td>
+                                <td class="font-monospace">
+                                    {% for code, cnt in r.status_counts.items() %}
+                                    <span
+                                        class="badge {% if code.startswith('2') %}bg-success{% elif code.startswith('4') %}bg-warning text-dark{% elif code.startswith('5') %}bg-danger{% else %}bg-secondary{% endif %} me-1">
+                                        {{ code }}: {{ cnt }}
+                                    </span>
+                                    {% endfor %}
+                                </td>
+                                <td class="text-end font-monospace">{{ r.avg_alloc_delta_kib }}</td>
+                                <td class="text-end font-monospace">{{ r.max_peak_alloc_kib }}</td>
+                            </tr>
+                            {% endfor %}
+                            {% else %}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted py-3">
+                                    No route telemetry captured yet. Navigate to any Blueprint endpoint to populate live
+                                    metrics.
+                                </td>
+                            </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/perf_telemetry.js') }}"></script>
+</body>
+
+</html>
