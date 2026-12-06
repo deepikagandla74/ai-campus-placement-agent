@@ -4,212 +4,152 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
-  <title>Campus Placement Eligibility & CGPA Cutoff Filter</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>Company Eligibility Checker - {{ branding.product_name if branding is defined else 'AI Campus Placement Agent' }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem("theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-bs-theme", savedTheme);
+    })();
+  </script>
+  {% include "_brand_head.html" %}
 </head>
 
-<body>
-  <nav class="navbar navbar-expand-lg border-bottom mb-4">
-    <div class="container">
-      <a class="navbar-brand fw-bold" href="/">AI Campus Placement Agent</a>
-      <div class="d-flex flex-wrap gap-2">
-        <a href="/" class="btn btn-outline-secondary btn-sm">Resume Analyzer</a>
-        <a href="/eligibility-checker" class="btn btn-primary btn-sm">Eligibility & CGPA Filter</a>
+<body class="bg-body-tertiary min-vh-100 d-flex flex-column text-body">
+  <nav class="navbar navbar-expand-lg bg-body border-bottom py-2 py-md-3 sticky-top">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <a class="navbar-brand navbar-brand-custom fs-5 fs-md-4 text-truncate" href="/">
+        {% include "_brand_logo.html" %}{{ branding.product_name if branding is defined else 'AI Campus Placement Agent' }}
+      </a>
+      <div class="d-flex align-items-center flex-wrap gap-2 ms-auto ms-lg-0">
+        <a href="/jobs" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1">
+          <i class="fa-solid fa-briefcase me-1"></i> Jobs &amp; Companies
+        </a>
+        <a href="/" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1">
+          <i class="fa-solid fa-house me-1"></i> Home
+        </a>
       </div>
     </div>
   </nav>
 
-  <main class="container pb-5">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-      <div>
-        <h1 class="h3 mb-1">Campus Placement Eligibility & CGPA Cutoff Filter</h1>
-        <p class="text-muted mb-0">
-          Compare your academic profile against recruiter cutoffs to highlight <strong>eligible drives</strong>, inspect
-          <strong>exact shortfall gaps</strong> (e.g., <code>0.15 CGPA</code>), and export JSON reports.
-        </p>
-      </div>
-      <button type="button" id="btnExportEligibilityJson" class="btn btn-outline-primary btn-sm text-nowrap">
-        Export Eligibility JSON
-      </button>
+  <main class="container py-4 py-md-5 flex-grow-1" id="main-content" tabindex="-1">
+    <div class="mb-4">
+      <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 small fw-semibold mb-2">
+        <i class="fa-solid fa-scale-balanced me-1"></i> Academic Eligibility Screening
+      </span>
+      <h1 class="h2 fw-bold mb-1">Company Eligibility Checker</h1>
+      <p class="text-secondary mb-0">
+        Enter your 10th, 12th, and degree percentages, active backlogs, and branch to see which companies you qualify for before applying.
+      </p>
     </div>
 
-    <div id="eligAlertBanner" class="alert d-none" role="status" aria-live="polite"></div>
+    <!-- Official Placement Cell Notice -->
+    <div class="alert alert-warning border border-warning-subtle rounded-4 d-flex align-items-start gap-2 mb-4" role="note" id="officialEligibilityNotice">
+      <i class="fa-solid fa-circle-info mt-1"></i>
+      <div>
+        <strong>Official Policy Notice:</strong> {{ evaluation.official_notice }}
+      </div>
+    </div>
 
-    <!-- KPI Summary Strip -->
+    <!-- Academic Details Form -->
+    <div class="card bg-body border-0 shadow-sm rounded-4 p-3 p-md-4 mb-4">
+      <form method="GET" action="/eligibility-checker" id="eligibilityCheckerForm" class="row g-3 align-items-end">
+        <div class="col-sm-6 col-lg-2">
+          <label for="tenth_pct" class="form-label small fw-semibold">10th %</label>
+          <input type="number" step="0.01" min="0" max="100" class="form-control rounded-pill" id="tenth_pct" name="tenth_pct"
+            value="{{ student_academic.tenth_pct }}" placeholder="e.g. 78">
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label for="twelfth_pct" class="form-label small fw-semibold">12th / Diploma %</label>
+          <input type="number" step="0.01" min="0" max="100" class="form-control rounded-pill" id="twelfth_pct" name="twelfth_pct"
+            value="{{ student_academic.twelfth_pct }}" placeholder="e.g. 74">
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label for="degree_pct" class="form-label small fw-semibold">Degree %</label>
+          <input type="number" step="0.01" min="0" max="100" class="form-control rounded-pill" id="degree_pct" name="degree_pct"
+            value="{{ student_academic.degree_pct }}" placeholder="e.g. 72">
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label for="active_backlogs" class="form-label small fw-semibold">Active Backlogs</label>
+          <input type="number" min="0" max="20" class="form-control rounded-pill" id="active_backlogs" name="active_backlogs"
+            value="{{ student_academic.active_backlogs }}" placeholder="e.g. 0">
+        </div>
+        <div class="col-sm-6 col-lg-2">
+          <label for="branch" class="form-label small fw-semibold">Branch</label>
+          <select class="form-select rounded-pill" id="branch" name="branch">
+            <option value="">Select branch...</option>
+            {% for b in ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL', 'AI_DS'] %}
+            <option value="{{ b }}" {% if student_academic.branch|upper == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-sm-6 col-lg-2 d-grid">
+          <button type="submit" class="btn btn-primary rounded-pill">
+            <i class="fa-solid fa-magnifying-glass me-1"></i> Check
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Summary Counts -->
     <div class="row g-3 mb-4">
       <div class="col-md-4">
-        <div class="card border-success text-center p-3 h-100">
-          <div class="small text-uppercase fw-bold text-success">Eligible Drives</div>
-          <div id="statEligibleDrives" class="display-6 fw-bold text-success">{{ report.summary.eligible_drives }}</div>
+        <div class="card bg-success-subtle border border-success-subtle rounded-4 p-3 text-success">
+          <div class="small fw-semibold">Eligible</div>
+          <div class="h3 fw-bold mb-0">{{ evaluation.counts.eligible }}</div>
         </div>
       </div>
       <div class="col-md-4">
-        <div class="card border-danger text-center p-3 h-100">
-          <div class="small text-uppercase fw-bold text-danger">Shortfall / Ineligible</div>
-          <div id="statIneligibleDrives" class="display-6 fw-bold text-danger">{{ report.summary.ineligible_drives }}
-          </div>
+        <div class="card bg-danger-subtle border border-danger-subtle rounded-4 p-3 text-danger">
+          <div class="small fw-semibold">Not Eligible</div>
+          <div class="h3 fw-bold mb-0">{{ evaluation.counts.not_eligible }}</div>
         </div>
       </div>
       <div class="col-md-4">
-        <div class="card border-primary text-center p-3 h-100">
-          <div class="small text-uppercase fw-bold text-primary">Eligibility Coverage</div>
-          <div id="statEligibilityPct" class="display-6 fw-bold text-primary">{{ report.summary.eligibility_rate_pct }}%
-          </div>
+        <div class="card bg-secondary-subtle border border-secondary-subtle rounded-4 p-3 text-secondary">
+          <div class="small fw-semibold">Unknown (Missing Data)</div>
+          <div class="h3 fw-bold mb-0">{{ evaluation.counts.unknown }}</div>
         </div>
       </div>
     </div>
 
-    <!-- Step 1: Student Academic Profile -->
-    <section class="card shadow-sm mb-4">
-      <div class="card-header">
-        <h2 class="h5 mb-0">1. Your Academic Profile</h2>
+    <!-- Results List -->
+    <div class="row g-3" id="eligibilityResultsList">
+      {% for item in evaluation.results %}
+      <div class="col-lg-6">
+        <div class="card bg-body border-0 shadow-sm rounded-4 p-3 h-100">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <h2 class="h6 fw-bold mb-0">{{ item.name }}</h2>
+              <small class="text-muted">{{ item.role }}</small>
+            </div>
+            {% if item.status == 'eligible' %}
+            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3 py-1">Eligible</span>
+            {% elif item.status == 'not_eligible' %}
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1">Not Eligible</span>
+            {% else %}
+            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1">Unknown</span>
+            {% endif %}
+          </div>
+          <p class="small mb-2"><strong>Reason:</strong> {{ item.reason }}</p>
+          <div class="d-flex flex-wrap gap-2 small text-muted mb-2">
+            <span>10th &ge; {{ item.min_tenth_pct }}%</span>
+            <span>&bull; 12th &ge; {{ item.min_twelfth_pct }}%</span>
+            <span>&bull; Degree &ge; {{ item.min_degree_pct }}%</span>
+            <span>&bull; Max Backlogs: {{ item.max_active_backlogs }}</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center small text-muted pt-2 border-top">
+            <span>Branches: {{ item.allowed_branches|join(', ') }}</span>
+            <span class="badge bg-light text-secondary border rounded-pill">Last updated: {{ item.last_updated }}</span>
+          </div>
+        </div>
       </div>
-      <div class="card-body">
-        <form id="studentProfileEligForm" class="row g-3 align-items-end">
-          <div class="col-md-3">
-            <label for="profBranch" class="form-label small fw-semibold">Branch</label>
-            <select id="profBranch" name="branch" class="form-select form-select-sm">
-              {% for code, lbl in branches.items() %}
-              <option value="{{ code }}" {% if report.profile.branch==code %}selected{% endif %}>{{ code }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="col-md-2">
-            <label for="profCgpa" class="form-label small fw-semibold">Current CGPA</label>
-            <input type="number" step="0.01" min="0" max="10" class="form-control form-control-sm" id="profCgpa"
-              name="cgpa" value="{{ report.profile.cgpa }}" required>
-          </div>
-          <div class="col-md-2">
-            <label for="profTenth" class="form-label small fw-semibold">10th Marks (%)</label>
-            <input type="number" step="0.1" min="0" max="100" class="form-control form-control-sm" id="profTenth"
-              name="tenth_pct" value="{{ report.profile.tenth_pct }}" required>
-          </div>
-          <div class="col-md-2">
-            <label for="profTwelfth" class="form-label small fw-semibold">12th / Dip (%)</label>
-            <input type="number" step="0.1" min="0" max="100" class="form-control form-control-sm" id="profTwelfth"
-              name="twelfth_pct" value="{{ report.profile.twelfth_pct }}" required>
-          </div>
-          <div class="col-md-1">
-            <label for="profBacklogs" class="form-label small fw-semibold">Backlogs</label>
-            <input type="number" min="0" max="20" class="form-control form-control-sm" id="profBacklogs"
-              name="active_backlogs" value="{{ report.profile.active_backlogs }}" required>
-          </div>
-          <div class="col-md-2 d-grid">
-            <button type="submit" id="btnCheckEligibility" class="btn btn-primary btn-sm">
-              Check Drives
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- Step 2: Profile-vs-Company Eligibility Results -->
-    <section class="card shadow-sm mb-4">
-      <div class="card-header">
-        <h2 class="h5 mb-0">2. Drive Eligibility & Exact Shortfall Breakdown</h2>
-      </div>
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-          <thead class="table-light">
-            <tr>
-              <th>Company & Role</th>
-              <th>CTC</th>
-              <th>Cutoffs (CGPA / 10th / 12th)</th>
-              <th>Status & Shortfall Gaps</th>
-              <th class="text-end">Action</th>
-            </tr>
-          </thead>
-          <tbody id="eligibilityResultsBody">
-            {% for ev in report.evaluations %}
-            <tr class="{% if ev.is_eligible %}table-success{% endif %}">
-              <td>
-                <div class="fw-bold">{{ ev.company_name }}</div>
-                <small class="text-muted">{{ ev.role_title }} • Branches: {{ ev.allowed_branches | join(', ') }}</small>
-              </td>
-              <td class="fw-semibold">{{ ev.ctc_lpa }} LPA</td>
-              <td class="small font-monospace">
-                {{ ev.min_cgpa }} CGPA / {{ ev.min_tenth_pct }}% / {{ ev.min_twelfth_pct }}% (Max Backlogs: {{
-                ev.max_active_backlogs }})
-              </td>
-              <td>
-                {% if ev.is_eligible %}
-                <span class="badge bg-success">Eligible (+{{ ev.cgpa_headroom }} CGPA margin)</span>
-                {% else %}
-                <div class="vstack gap-1">
-                  {% for g in ev.shortfall_gaps %}
-                  <span class="badge bg-danger text-start">{{ g.shortfall_label }}</span>
-                  {% endfor %}
-                </div>
-                {% endif %}
-              </td>
-              <td class="text-end">
-                <button type="button" class="btn btn-outline-danger btn-sm btn-delete-elig-rule"
-                  data-id="{{ ev.rule_id }}">
-                  Remove
-                </button>
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- Step 3: Add Custom Company Cutoff Rule -->
-    <section class="card shadow-sm">
-      <div class="card-header">
-        <h2 class="h6 mb-0 fw-bold">3. Add Upcoming Campus Drive Cutoff Rule</h2>
-      </div>
-      <div class="card-body">
-        <form id="addCompanyRuleForm" class="row g-2 align-items-end">
-          <div class="col-md-3">
-            <label for="ruleCompany" class="form-label small fw-semibold">Company <span
-                class="text-danger">*</span></label>
-            <input type="text" class="form-control form-control-sm" id="ruleCompany" name="company_name"
-              placeholder="e.g., ZS Associates" required>
-          </div>
-          <div class="col-md-2">
-            <label for="ruleRole" class="form-label small fw-semibold">Role</label>
-            <input type="text" class="form-control form-control-sm" id="ruleRole" name="role_title" value="BTSA / SDE">
-          </div>
-          <div class="col-md-1">
-            <label for="ruleCtc" class="form-label small fw-semibold">CTC</label>
-            <input type="number" step="0.1" class="form-control form-control-sm" id="ruleCtc" name="ctc_lpa"
-              value="13.5">
-          </div>
-          <div class="col-md-1">
-            <label for="ruleCgpa" class="form-label small fw-semibold">Min CGPA</label>
-            <input type="number" step="0.05" class="form-control form-control-sm" id="ruleCgpa" name="min_cgpa"
-              value="7.5">
-          </div>
-          <div class="col-md-1">
-            <label for="ruleTenth" class="form-label small fw-semibold">10th %</label>
-            <input type="number" step="0.5" class="form-control form-control-sm" id="ruleTenth" name="min_tenth_pct"
-              value="70">
-          </div>
-          <div class="col-md-1">
-            <label for="ruleTwelfth" class="form-label small fw-semibold">12th %</label>
-            <input type="number" step="0.5" class="form-control form-control-sm" id="ruleTwelfth" name="min_twelfth_pct"
-              value="70">
-          </div>
-          <div class="col-md-1">
-            <label for="ruleBacklogs" class="form-label small fw-semibold">Backlogs</label>
-            <input type="number" min="0" class="form-control form-control-sm" id="ruleBacklogs"
-              name="max_active_backlogs" value="0">
-          </div>
-          <div class="col-md-2 d-grid">
-            <button type="submit" id="btnAddEligRule" class="btn btn-outline-primary btn-sm">
-              + Add Drive Rule
-            </button>
-          </div>
-        </form>
-      </div>
-    </section>
+      {% endfor %}
+    </div>
   </main>
-
-  <script src="{{ url_for('static', filename='js/eligibility_checker.js') }}"></script>
 </body>
 
 </html>

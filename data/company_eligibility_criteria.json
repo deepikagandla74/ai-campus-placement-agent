@@ -1,0 +1,116 @@
+{
+  "schema_version": "1.0",
+  "official_notice": "These figures are for quick screening only. The placement cell's official criteria always apply for every drive.",
+  "companies": [
+    {
+      "name": "TCS Ninja / Digital",
+      "role": "Assistant System Engineer / Digital",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 60.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "No active backlogs allowed at the time of appearing",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI_DS"],
+      "last_updated": "2026-08-15"
+    },
+    {
+      "name": "Infosys",
+      "role": "System Engineer",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 60.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "Zero active backlogs required",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "MECH", "AI_DS"],
+      "last_updated": "2026-08-15"
+    },
+    {
+      "name": "Wipro",
+      "role": "Project Engineer",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 60.0,
+      "max_active_backlogs": 1,
+      "backlog_policy": "Up to 1 active backlog allowed (must clear before joining)",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AI_DS"],
+      "last_updated": "2026-08-10"
+    },
+    {
+      "name": "Accenture",
+      "role": "Associate Software Engineer",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 65.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "No active backlogs allowed",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "AI_DS"],
+      "last_updated": "2026-08-20"
+    },
+    {
+      "name": "Cognizant (GenC)",
+      "role": "Programmer Analyst Trainee",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 60.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "No active backlogs at interview time",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "MECH", "AI_DS"],
+      "last_updated": "2026-08-12"
+    },
+    {
+      "name": "Amazon",
+      "role": "Software Development Engineer (SDE-1)",
+      "min_tenth_pct": 65.0,
+      "min_twelfth_pct": 65.0,
+      "min_degree_pct": 70.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "Zero active backlogs required",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "AI_DS"],
+      "last_updated": "2026-09-01"
+    },
+    {
+      "name": "Microsoft",
+      "role": "Software Engineer",
+      "min_tenth_pct": 70.0,
+      "min_twelfth_pct": 70.0,
+      "min_degree_pct": 75.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "Zero active backlogs required",
+      "allowed_branches": ["CSE", "IT", "ECE", "AI_DS"],
+      "last_updated": "2026-09-01"
+    },
+    {
+      "name": "Google",
+      "role": "Software Engineer (SWE)",
+      "min_tenth_pct": 75.0,
+      "min_twelfth_pct": 75.0,
+      "min_degree_pct": 80.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "Zero active backlogs required",
+      "allowed_branches": ["CSE", "IT", "ECE", "AI_DS"],
+      "last_updated": "2026-09-01"
+    },
+    {
+      "name": "Zoho",
+      "role": "Software Developer",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 60.0,
+      "max_active_backlogs": 2,
+      "backlog_policy": "Up to 2 active backlogs permitted for initial screening",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "MECH", "AI_DS"],
+      "last_updated": "2026-08-18"
+    },
+    {
+      "name": "Deloitte",
+      "role": "Analyst",
+      "min_tenth_pct": 60.0,
+      "min_twelfth_pct": 60.0,
+      "min_degree_pct": 65.0,
+      "max_active_backlogs": 0,
+      "backlog_policy": "No active backlogs allowed",
+      "allowed_branches": ["CSE", "IT", "ECE", "EEE", "AI_DS"],
+      "last_updated": "2026-08-25"
+    }
+  ]
+}

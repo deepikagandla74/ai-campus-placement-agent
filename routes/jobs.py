@@ -189,6 +189,43 @@ def api_calculate_company_eligibility(company_name: str):
         return jsonify({"status": "error", "success": False, "error": str(exc)}), 500
 
 
+@jobs_bp.route("/eligibility-checker", methods=["GET", "POST"])
+def eligibility_checker_view():
+    """Render academic eligibility checker against data/company_eligibility_criteria.json."""
+    from utils.academic_eligibility_checker import evaluate_student_eligibility
+
+    student_academic = {
+        "tenth_pct": request.values.get("tenth_pct", "").strip(),
+        "twelfth_pct": request.values.get("twelfth_pct", "").strip(),
+        "degree_pct": request.values.get("degree_pct", "").strip(),
+        "active_backlogs": request.values.get("active_backlogs", "").strip(),
+        "branch": request.values.get("branch", "").strip(),
+    }
+    evaluation = evaluate_student_eligibility(student_academic)
+    return render_template(
+        "eligibility_checker.html",
+        student_academic=student_academic,
+        evaluation=evaluation,
+    )
+
+
+@jobs_bp.route("/api/eligibility-checker/evaluate", methods=["POST"])
+def api_eligibility_checker_evaluate():
+    """Evaluate student academic details against company eligibility criteria JSON."""
+    from utils.academic_eligibility_checker import evaluate_student_eligibility
+
+    payload = request.get_json(silent=True) or {}
+    student_academic = {
+        "tenth_pct": payload.get("tenth_pct"),
+        "twelfth_pct": payload.get("twelfth_pct"),
+        "degree_pct": payload.get("degree_pct"),
+        "active_backlogs": payload.get("active_backlogs"),
+        "branch": payload.get("branch"),
+    }
+    evaluation = evaluate_student_eligibility(student_academic)
+    return jsonify({"success": True, "evaluation": evaluation}), 200
+
+
 @jobs_bp.route("/api/company/<company_name>/process-timeline", methods=["GET"])
 def api_get_company_process_timeline(company_name: str):
     """Returns typical stages, average durations, and official/community split (#624)."""
