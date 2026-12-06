@@ -1995,6 +1995,7 @@ def dashboard(analysis_id: str) -> str:
             "matched_count": 0,
             "missing_count": 0,
             "total_keywords": 0,
+            "highlight_counts": {"skill": 0, "number": 0, "verb": 0},
         }
 
     # Prepare Aptitude Readiness & Weak Topics Summary (#426)

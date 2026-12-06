@@ -4686,6 +4686,12 @@
                           class="fa-solid fa-check text-success me-1"></i>{{ strength }}</span>
                       <div class="d-flex align-items-center gap-1 flex-shrink-0">
                         <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-find-in-resume"
+                          data-finding-text="{{ strength|e }}" title="Locate matching text in resume"
+                          aria-label="Locate matching text in resume">
+                          <i class="fa-solid fa-crosshairs"></i>
+                        </button>
+                        <button type="button"
                           class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-copy-suggestion"
                           data-copy-text="{{ strength|e }}" title="Copy recommendation"
                           aria-label="Copy recommendation">
@@ -4721,11 +4727,19 @@
                       class="mb-2 p-2 rounded-3 bg-white border d-flex justify-content-between align-items-center gap-2">
                       <span class="small text-danger"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ weakness
                         }}</span>
-                      <button type="button"
-                        class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
-                        data-copy-text="{{ weakness|e }}" title="Copy recommendation" aria-label="Copy recommendation">
-                        <i class="fa-regular fa-copy"></i>
-                      </button>
+                      <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-find-in-resume"
+                          data-finding-text="{{ weakness|e }}" title="Locate matching text in resume"
+                          aria-label="Locate matching text in resume">
+                          <i class="fa-solid fa-crosshairs"></i>
+                        </button>
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
+                          data-copy-text="{{ weakness|e }}" title="Copy recommendation" aria-label="Copy recommendation">
+                          <i class="fa-regular fa-copy"></i>
+                        </button>
+                      </div>
                     </li>
                     {% endfor %}
                   </ul>
@@ -4749,11 +4763,19 @@
                     <li
                       class="mb-2 p-2 rounded-3 bg-white border d-flex justify-content-between align-items-center gap-2">
                       <span class="small text-dark">{{ suggestion }}</span>
-                      <button type="button"
-                        class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
-                        data-copy-text="{{ suggestion|e }}" title="Copy suggestion" aria-label="Copy suggestion">
-                        <i class="fa-regular fa-copy"></i>
-                      </button>
+                      <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-find-in-resume"
+                          data-finding-text="{{ suggestion|e }}" title="Locate matching text in resume"
+                          aria-label="Locate matching text in resume">
+                          <i class="fa-solid fa-crosshairs"></i>
+                        </button>
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
+                          data-copy-text="{{ suggestion|e }}" title="Copy suggestion" aria-label="Copy suggestion">
+                          <i class="fa-regular fa-copy"></i>
+                        </button>
+                      </div>
                     </li>
                     {% endfor %}
                   </ul>
@@ -4763,11 +4785,19 @@
                     <li
                       class="mb-2 p-2 rounded-3 bg-white border d-flex justify-content-between align-items-center gap-2">
                       <span class="small text-dark">{{ suggestion }}</span>
-                      <button type="button"
-                        class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
-                        data-copy-text="{{ suggestion|e }}" title="Copy suggestion" aria-label="Copy suggestion">
-                        <i class="fa-regular fa-copy"></i>
-                      </button>
+                      <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-find-in-resume"
+                          data-finding-text="{{ suggestion|e }}" title="Locate matching text in resume"
+                          aria-label="Locate matching text in resume">
+                          <i class="fa-solid fa-crosshairs"></i>
+                        </button>
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 flex-shrink-0 btn-copy-suggestion"
+                          data-copy-text="{{ suggestion|e }}" title="Copy suggestion" aria-label="Copy suggestion">
+                          <i class="fa-regular fa-copy"></i>
+                        </button>
+                      </div>
                     </li>
                     {% endfor %}
                   </ul>
@@ -4988,6 +5018,12 @@
                           class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill small fw-semibold">
                           <i class="fa-solid fa-circle-xmark me-1"></i> Original Weak Bullet
                         </span>
+                        <button type="button"
+                          class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-find-in-resume"
+                          data-finding-text="{{ b.original_bullet|e }}" title="Locate bullet in resume"
+                          aria-label="Locate original bullet in resume">
+                          <i class="fa-solid fa-crosshairs me-1"></i> Locate
+                        </button>
                       </div>
                       <p class="mb-0 text-dark small fst-italic original-bullet-text">
                         &ldquo;{{ b.original_bullet }}&rdquo;
@@ -5544,8 +5580,7 @@
                 <span class="badge bg-white text-secondary border rounded-pill ms-1">{{ analysis.resume_filename
                   }}</span>
               </div>
-              <div class="d-flex align-items-center gap-2">
-                <span class="small text-muted"><span class="legend-matched-indicator"></span> Matched in Resume</span>
+              <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button type="button"
                   class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 btn-copy-suggestion"
                   id="btnCopyResumeText" data-copy-text="{{ kh.raw_resume_text|e if kh else '' }}"
@@ -5553,6 +5588,36 @@
                   <i class="fa-regular fa-copy me-1"></i> Copy
                 </button>
               </div>
+            </div>
+
+            <!-- Interactive Highlight Legend & Category Toggles -->
+            {% set hc = kh.highlight_counts if (kh and kh.highlight_counts is defined) else {'skill': 0, 'number': 0, 'verb': 0} %}
+            <div class="resume-highlight-legend d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 px-2 py-2 bg-white rounded-3 border"
+              id="resumeHighlightLegend" role="group" aria-label="Resume highlight legend and category toggles">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <label class="resume-legend-toggle" for="toggleHighlightSkill">
+                  <input type="checkbox" class="form-check-input resume-category-toggle" id="toggleHighlightSkill"
+                    data-highlight-category="skill" checked>
+                  <span class="resume-legend-swatch resume-legend-swatch-skill" aria-hidden="true"></span>
+                  <i class="fa-solid fa-code me-1" aria-hidden="true"></i>
+                  <span>Skills ({{ hc.skill|default(0) }})</span>
+                </label>
+                <label class="resume-legend-toggle" for="toggleHighlightNumber">
+                  <input type="checkbox" class="form-check-input resume-category-toggle" id="toggleHighlightNumber"
+                    data-highlight-category="number" checked>
+                  <span class="resume-legend-swatch resume-legend-swatch-number" aria-hidden="true"></span>
+                  <i class="fa-solid fa-hashtag me-1" aria-hidden="true"></i>
+                  <span>Numbers ({{ hc.number|default(0) }})</span>
+                </label>
+                <label class="resume-legend-toggle" for="toggleHighlightVerb">
+                  <input type="checkbox" class="form-check-input resume-category-toggle" id="toggleHighlightVerb"
+                    data-highlight-category="verb" checked>
+                  <span class="resume-legend-swatch resume-legend-swatch-verb" aria-hidden="true"></span>
+                  <i class="fa-solid fa-bolt me-1" aria-hidden="true"></i>
+                  <span>Action Verbs ({{ hc.verb|default(0) }})</span>
+                </label>
+              </div>
+              <span class="small text-muted" id="resumeFindingMatchStatus" role="status" aria-live="polite"></span>
             </div>
 
             <!-- Scrollable Resume Preview Box -->
@@ -5574,10 +5639,12 @@
               </span>
               <div class="d-flex flex-wrap gap-1" id="matchedKeywordsChipList">
                 {% for kw in kh.matched_keywords %}
-                <span
-                  class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
-                  <i class="fa-solid fa-check me-1"></i>{{ kw }}
-                </span>
+                <button type="button"
+                  class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small btn-find-in-resume"
+                  data-finding-text="{{ kw|e }}" title="Jump to {{ kw|e }} in resume"
+                  aria-label="Jump to {{ kw|e }} in resume">
+                  <i class="fa-solid fa-check me-1" aria-hidden="true"></i>{{ kw }}
+                </button>
                 {% endfor %}
               </div>
             </div>

@@ -6486,12 +6486,150 @@ function initResumeKeywordHighlighter() {
   const resumeContainer = document.getElementById("resumeHighlightedContent");
   if (!toggleBtn || !resumeContainer) return;
 
+  const categoryToggles = document.querySelectorAll(".resume-category-toggle");
+  const statusEl = document.getElementById("resumeFindingMatchStatus");
+
+  const syncCategoryToggleClasses = () => {
+    categoryToggles.forEach((cb) => {
+      const cat = cb.getAttribute("data-highlight-category");
+      if (!cat) return;
+      resumeContainer.classList.toggle(`hide-${cat}-highlights`, !cb.checked);
+    });
+  };
+
   toggleBtn.addEventListener("change", () => {
     if (toggleBtn.checked) {
       resumeContainer.classList.remove("highlights-hidden");
     } else {
       resumeContainer.classList.add("highlights-hidden");
     }
+    categoryToggles.forEach((cb) => {
+      cb.disabled = !toggleBtn.checked;
+    });
+  });
+
+  categoryToggles.forEach((cb) => {
+    cb.addEventListener("change", syncCategoryToggleClasses);
+  });
+  syncCategoryToggleClasses();
+
+  // Make highlighted marks keyboard-focusable with descriptive aria-labels (not color-only)
+  resumeContainer.querySelectorAll("mark").forEach((markEl) => {
+    if (!markEl.hasAttribute("tabindex")) {
+      markEl.setAttribute("tabindex", "0");
+    }
+    if (!markEl.hasAttribute("aria-label")) {
+      const type = markEl.getAttribute("data-highlight-type") || "skill";
+      const labelPrefix = type === "number" ? "Number" : type === "verb" ? "Action verb" : "Skill";
+      markEl.setAttribute("aria-label", `${labelPrefix}: ${markEl.textContent.trim()}`);
+    }
+  });
+
+  const clearTemporaryMatchTargets = () => {
+    resumeContainer.querySelectorAll(".resume-finding-active-match").forEach((el) => {
+      el.classList.remove("resume-finding-active-match");
+    });
+    resumeContainer.querySelectorAll("span.resume-finding-target").forEach((span) => {
+      const parent = span.parentNode;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(span.textContent || ""), span);
+      parent.normalize();
+    });
+  };
+
+  const findBestQueryTokens = (rawQuery) => {
+    const cleaned = (rawQuery || "").trim();
+    if (!cleaned) return [];
+    const candidates = [cleaned];
+    const stopWords = new Set([
+      "the", "and", "for", "with", "that", "this", "from", "your", "have", "has",
+      "are", "was", "were", "into", "more", "some", "such", "use", "using", "add",
+      "include", "missing", "strong", "weak", "resume", "bullet", "section", "skills",
+    ]);
+    const words = cleaned
+      .split(/[\s,;:()\[\]"'“”]+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 3 && !stopWords.has(w.toLowerCase()));
+    words.sort((a, b) => b.length - a.length);
+    return candidates.concat(words);
+  };
+
+  const scrollToTextInResume = (queryText) => {
+    clearTemporaryMatchTargets();
+    const tokens = findBestQueryTokens(queryText);
+    if (!tokens.length) return false;
+
+    const fullText = resumeContainer.textContent || "";
+    const lowerFull = fullText.toLowerCase();
+
+    let matchStart = -1;
+    let matchLen = 0;
+    for (const token of tokens) {
+      const idx = lowerFull.indexOf(token.toLowerCase());
+      if (idx !== -1) {
+        matchStart = idx;
+        matchLen = token.length;
+        break;
+      }
+    }
+
+    if (matchStart === -1) {
+      if (statusEl) {
+        statusEl.textContent = "No exact phrase match found in extracted text.";
+      }
+      resumeContainer.scrollIntoView({ behavior: "smooth", block: "center" });
+      resumeContainer.focus({ preventScroll: true });
+      return false;
+    }
+
+    // Walk text nodes to locate [matchStart, matchStart + matchLen)
+    const walker = document.createTreeWalker(resumeContainer, NodeFilter.SHOW_TEXT, null);
+    let offset = 0;
+    let node;
+    let targetEl = null;
+
+    while ((node = walker.nextNode())) {
+      const nodeLen = node.nodeValue ? node.nodeValue.length : 0;
+      if (offset + nodeLen > matchStart) {
+        const localStart = matchStart - offset;
+        const localEnd = Math.min(nodeLen, localStart + matchLen);
+        const parentEl = node.parentElement;
+
+        if (parentEl && parentEl.tagName === "MARK" && localStart === 0 && localEnd === nodeLen) {
+          targetEl = parentEl;
+        } else {
+          const range = document.createRange();
+          range.setStart(node, localStart);
+          range.setEnd(node, localEnd);
+          const wrapper = document.createElement("span");
+          wrapper.className = "resume-finding-target";
+          wrapper.setAttribute("tabindex", "-1");
+          range.surroundContents(wrapper);
+          targetEl = wrapper;
+        }
+        break;
+      }
+      offset += nodeLen;
+    }
+
+    if (targetEl) {
+      targetEl.classList.add("resume-finding-active-match");
+      resumeContainer.scrollIntoView({ behavior: "smooth", block: "center" });
+      targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      targetEl.focus({ preventScroll: true });
+      if (statusEl) {
+        statusEl.textContent = `Located "${(targetEl.textContent || "").trim()}" in resume.`;
+      }
+      return true;
+    }
+    return false;
+  };
+
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest(".btn-find-in-resume");
+    if (!trigger) return;
+    const queryText = trigger.getAttribute("data-finding-text") || trigger.textContent || "";
+    scrollToTextInResume(queryText);
   });
 }
 

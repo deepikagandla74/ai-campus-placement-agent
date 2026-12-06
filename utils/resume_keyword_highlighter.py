@@ -12,9 +12,30 @@ import os
 import re
 import html
 import logging
-from typing import Dict, List, Tuple, Any, Optional
+from typing import Dict, List, Tuple, Any, Optional, Iterable
 
 import config
+
+try:
+    from utils.ats_score_service import ACTION_VERBS, COMMON_TECH_SKILLS
+except Exception:
+    ACTION_VERBS = {
+        "accelerated", "accomplished", "achieved", "analyzed", "architected", "automated",
+        "built", "collaborated", "constructed", "created", "debugged", "decreased",
+        "delivered", "deployed", "designed", "developed", "engineered", "enhanced",
+        "established", "executed", "expanded", "founded", "generated", "implemented",
+        "improved", "increased", "initiated", "integrated", "launched", "led",
+        "maintained", "managed", "mentored", "migrated", "optimized", "orchestrated",
+        "performed", "pioneered", "planned", "produced", "programmed", "reduced",
+        "refactored", "redesigned", "resolved", "scaled", "spearheaded", "streamlined",
+        "tested", "trained", "transformed", "upgraded", "utilized",
+    }
+    COMMON_TECH_SKILLS = {
+        "python", "java", "c++", "c#", "javascript", "typescript", "go", "rust", "sql",
+        "html", "css", "react", "angular", "vue", "node.js", "express", "django",
+        "flask", "fastapi", "spring", "docker", "kubernetes", "aws", "gcp", "azure",
+        "git", "linux", "postgresql", "mysql", "mongodb", "redis", "graphql", "ci/cd",
+    }
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +234,126 @@ def highlight_resume_keywords(
     return combined_regex.sub(_replace_match, escaped_text)
 
 
+_NUMBER_METRIC_PATTERN = re.compile(
+    r"(?<![a-zA-Z0-9_])"
+    r"(?:[$₹€£]\s*\d+(?:[.,]\d+)*(?:[kmbKMB]\+?)?|"
+    r"\d+(?:[.,]\d+)*(?:\s*%|\+|x\b|[kmbKMB]\b|ms\b|s\b|hrs?\b|yrs?\b)?)"
+    r"(?![a-zA-Z0-9_])"
+)
+
+
+def _compile_word_list_regex(words: Iterable[str]) -> Optional[re.Pattern]:
+    """Compile a case-insensitive whole-token regex sorted longest-first."""
+    seen = set()
+    unique: List[str] = []
+    for raw in words:
+        w = str(raw).strip()
+        if w and w.lower() not in seen:
+            seen.add(w.lower())
+            unique.append(w)
+    if not unique:
+        return None
+    unique.sort(key=len, reverse=True)
+    patterns = []
+    for w in unique:
+        esc = re.sub(r"\\\s+", r"\\s+", re.escape(w))
+        patterns.append(rf"(?<![a-zA-Z0-9_]){esc}(?![a-zA-Z0-9_])")
+    return re.compile("|".join(patterns), re.IGNORECASE)
+
+
+_ACTION_VERB_PATTERN = _compile_word_list_regex(ACTION_VERBS)
+
+
+def highlight_resume_annotated(
+    resume_text: str,
+    matched_skills: Optional[List[str]] = None,
+    extra_skills: Optional[Iterable[str]] = None,
+    action_verbs: Optional[Iterable[str]] = None,
+) -> Tuple[str, Dict[str, int]]:
+    """
+    Escapes resume text and highlights detected skills, numbers/metrics,
+    and action verbs in a single non-overlapping pass without altering text.
+
+    Returns:
+        Tuple of (escaped HTML with <mark> highlights, category counts dict).
+    """
+    counts = {"skill": 0, "number": 0, "verb": 0}
+    if not resume_text:
+        return "", counts
+
+    # Candidate spans: (priority, -(end-start), start, end, category)
+    candidates: List[Tuple[int, int, int, int, str]] = []
+
+    skill_terms: List[str] = []
+    if matched_skills:
+        skill_terms.extend(str(s).strip() for s in matched_skills if s and str(s).strip())
+    if extra_skills:
+        skill_terms.extend(str(s).strip() for s in extra_skills if s and str(s).strip())
+
+    skill_regex = _compile_word_list_regex(skill_terms)
+    if skill_regex is not None:
+        for m in skill_regex.finditer(resume_text):
+            s, e = m.span()
+            if s < e:
+                candidates.append((0, -(e - s), s, e, "skill"))
+
+    for m in _NUMBER_METRIC_PATTERN.finditer(resume_text):
+        s, e = m.span()
+        if s < e:
+            candidates.append((1, -(e - s), s, e, "number"))
+
+    verb_regex = (
+        _compile_word_list_regex(action_verbs)
+        if action_verbs is not None
+        else _ACTION_VERB_PATTERN
+    )
+    if verb_regex is not None:
+        for m in verb_regex.finditer(resume_text):
+            s, e = m.span()
+            if s < e:
+                candidates.append((2, -(e - s), s, e, "verb"))
+
+    if not candidates:
+        return html.escape(resume_text), counts
+
+    # Greedily select non-overlapping spans by (priority, longest length, earliest start)
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+    accepted: List[Tuple[int, int, str]] = []
+    occupied: List[Tuple[int, int]] = []
+
+    for _, _, s, e, cat in candidates:
+        overlaps = any(not (e <= os_ or s >= oe_) for os_, oe_ in occupied)
+        if not overlaps:
+            occupied.append((s, e))
+            accepted.append((s, e, cat))
+            counts[cat] += 1
+
+    accepted.sort(key=lambda item: item[0])
+
+    parts: List[str] = []
+    cursor = 0
+    for s, e, cat in accepted:
+        if s > cursor:
+            parts.append(html.escape(resume_text[cursor:s]))
+        segment = html.escape(resume_text[s:e])
+        if cat == "skill":
+            parts.append(f'<mark class="resume-keyword-matched">{segment}</mark>')
+        elif cat == "number":
+            parts.append(
+                f'<mark class="resume-highlight-number" data-highlight-type="number">{segment}</mark>'
+            )
+        else:
+            parts.append(
+                f'<mark class="resume-highlight-verb" data-highlight-type="verb">{segment}</mark>'
+            )
+        cursor = e
+
+    if cursor < len(resume_text):
+        parts.append(html.escape(resume_text[cursor:]))
+
+    return "".join(parts), counts
+
+
 def get_analysis_resume_text(analysis_record: Dict[str, Any]) -> str:
     """
     Retrieves the extracted resume text for an analysis record.
@@ -314,7 +455,20 @@ def prepare_keyword_highlight_data(analysis_record: Dict[str, Any]) -> Dict[str,
     raw_text = get_analysis_resume_text(analysis_record)
     matched_kws, missing_kws = extract_keywords_from_analysis(analysis_record)
 
-    highlighted_html = highlight_resume_keywords(raw_text, matched_kws)
+    results = (analysis_record or {}).get("results") or {}
+    resume_analysis = results.get("resume_analysis") or {}
+    detected_resume_skills = resume_analysis.get("skills") or []
+    if isinstance(detected_resume_skills, str):
+        detected_resume_skills = [s.strip() for s in detected_resume_skills.split(",") if s.strip()]
+    elif not isinstance(detected_resume_skills, list):
+        detected_resume_skills = []
+
+    extra_skills = list(COMMON_TECH_SKILLS) + [str(s).strip() for s in detected_resume_skills if s]
+    highlighted_html, highlight_counts = highlight_resume_annotated(
+        raw_text,
+        matched_skills=matched_kws,
+        extra_skills=extra_skills,
+    )
     plain_escaped_html = html.escape(raw_text)
 
     missing_with_sections = []
@@ -355,4 +509,5 @@ def prepare_keyword_highlight_data(analysis_record: Dict[str, Any]) -> Dict[str,
         "matched_count": len(matched_kws),
         "missing_count": len(missing_kws),
         "total_keywords": len(matched_kws) + len(missing_kws),
+        "highlight_counts": highlight_counts,
     }
