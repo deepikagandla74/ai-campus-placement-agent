@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Referral Tracker - {{ branding.product_name if branding is defined else 'AI Campus Placement Agent' }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem("theme") || (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-bs-theme", savedTheme);
+    })();
+  </script>
+  {% include "_brand_head.html" %}
+</head>
+
+<body class="bg-body-tertiary min-vh-100 d-flex flex-column text-body">
+  <nav class="navbar navbar-expand-lg bg-body border-bottom py-2 py-md-3 sticky-top">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <a class="navbar-brand navbar-brand-custom fs-5 fs-md-4 text-truncate" href="/">
+        {% include "_brand_logo.html" %}{{ branding.product_name if branding is defined else 'AI Campus Placement Agent' }}
+      </a>
+      <div class="d-flex align-items-center flex-wrap gap-2 ms-auto ms-lg-0">
+        <a href="/applications" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1">
+          <i class="fa-solid fa-clipboard-list me-1"></i> Applications
+        </a>
+        <a href="/" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1">
+          <i class="fa-solid fa-house me-1"></i> Home
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4 py-md-5 flex-grow-1" id="main-content" tabindex="-1">
+    <div class="row align-items-center mb-4">
+      <div class="col-lg-8">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 small fw-semibold mb-2">
+          <i class="fa-solid fa-shield-halved me-1"></i> Stored Locally on Your Device
+        </span>
+        <h1 class="h2 fw-bold mb-1">Referral Outreach Tracker</h1>
+        <p class="text-secondary mb-0">
+          Log referral contacts, track statuses, spot follow-ups that need a nudge, and export/import your list as JSON.
+        </p>
+      </div>
+      <div class="col-lg-4 text-lg-end mt-3 mt-lg-0 d-flex flex-wrap justify-content-lg-end gap-2">
+        <button type="button" class="btn btn-outline-primary rounded-pill px-3" id="btnExportReferralsJson">
+          <i class="fa-solid fa-download me-1"></i> Export JSON
+        </button>
+        <label class="btn btn-outline-secondary rounded-pill px-3 mb-0" for="importReferralsFile">
+          <i class="fa-solid fa-upload me-1"></i> Import JSON
+          <input type="file" id="importReferralsFile" accept="application/json,.json" class="d-none">
+        </label>
+      </div>
+    </div>
+
+    <div id="referralAlertBox" class="alert d-none rounded-4 mb-4" role="alert"></div>
+
+    <!-- Add / Edit Referral Form -->
+    <div class="card bg-body border-0 shadow-sm rounded-4 p-3 p-md-4 mb-4">
+      <h2 class="h6 fw-bold mb-3" id="referralFormTitle">
+        <i class="fa-solid fa-user-plus text-primary me-1"></i> Log Referral Contact
+      </h2>
+      <form id="referralEntryForm" class="row g-3">
+        <input type="hidden" id="editingEntryId" value="">
+        <div class="col-md-4">
+          <label for="contactName" class="form-label small fw-semibold">Contact Name *</label>
+          <input type="text" class="form-control rounded-pill" id="contactName" maxlength="120" required placeholder="e.g. Priya Sharma">
+        </div>
+        <div class="col-md-4">
+          <label for="relationship" class="form-label small fw-semibold">Relationship *</label>
+          <input type="text" class="form-control rounded-pill" id="relationship" maxlength="100" required placeholder="e.g. Alumni (2023), Recruiter, Senior">
+        </div>
+        <div class="col-md-4">
+          <label for="company" class="form-label small fw-semibold">Company *</label>
+          <input type="text" class="form-control rounded-pill" id="company" maxlength="120" required placeholder="e.g. Google">
+        </div>
+        <div class="col-md-3">
+          <label for="dateContacted" class="form-label small fw-semibold">Date Contacted *</label>
+          <input type="date" class="form-control rounded-pill" id="dateContacted" required>
+        </div>
+        <div class="col-md-3">
+          <label for="referralStatus" class="form-label small fw-semibold">Status *</label>
+          <select class="form-select rounded-pill" id="referralStatus" required>
+            <option value="drafted">Drafted</option>
+            <option value="sent" selected>Sent</option>
+            <option value="replied">Replied</option>
+            <option value="referred">Referred</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="referralNotes" class="form-label small fw-semibold">Notes (optional)</label>
+          <input type="text" class="form-control rounded-pill" id="referralNotes" maxlength="400" placeholder="Role ID, message summary...">
+        </div>
+        <div class="col-12 d-flex gap-2">
+          <button type="submit" class="btn btn-primary rounded-pill px-4" id="btnSaveReferralEntry">
+            <i class="fa-solid fa-save me-1"></i> Save Entry
+          </button>
+          <button type="button" class="btn btn-outline-secondary rounded-pill px-3 d-none" id="btnCancelEditReferral">
+            Cancel Edit
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Follow-up Threshold & Summary -->
+    <div class="card bg-body border-0 shadow-sm rounded-4 p-3 p-md-4 mb-4">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-6 d-flex align-items-center gap-2 flex-wrap">
+          <label for="followupDaysInput" class="form-label small fw-semibold mb-0">
+            <i class="fa-solid fa-bell text-warning me-1"></i> Highlight follow-ups after
+          </label>
+          <input type="number" id="followupDaysInput" class="form-control form-control-sm rounded-pill text-center" style="width: 80px;" min="1" max="90" value="7">
+          <span class="small text-secondary">days without a reply</span>
+        </div>
+        <div class="col-md-6 text-md-end">
+          <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-2 me-1" id="totalEntriesBadge">0 Contacts</span>
+          <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-3 py-2" id="followupDueBadge">0 Follow-ups Due</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Referral Entries Table -->
+    <div class="card bg-body border-0 shadow-sm rounded-4 p-3 p-md-4">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="referralTrackerTable">
+          <thead>
+            <tr>
+              <th>Contact</th>
+              <th>Relationship</th>
+              <th>Company</th>
+              <th>Date Contacted</th>
+              <th>Status</th>
+              <th>Follow-Up</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="referralTableBody"></tbody>
+        </table>
+      </div>
+      <div id="referralEmptyState" class="text-center text-muted py-4 small">
+        No referral contacts logged yet. Use the form above to add your first contact.
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = "referralTrackerEntries_v1";
+      const DAYS_KEY = "referralTrackerFollowupDays_v1";
+      const ALLOWED_STATUSES = ["drafted", "sent", "replied", "referred"];
+
+      const form = document.getElementById("referralEntryForm");
+      const editingIdInput = document.getElementById("editingEntryId");
+      const contactNameInput = document.getElementById("contactName");
+      const relationshipInput = document.getElementById("relationship");
+      const companyInput = document.getElementById("company");
+      const dateContactedInput = document.getElementById("dateContacted");
+      const statusInput = document.getElementById("referralStatus");
+      const notesInput = document.getElementById("referralNotes");
+      const formTitle = document.getElementById("referralFormTitle");
+      const cancelEditBtn = document.getElementById("btnCancelEditReferral");
+      const followupDaysInput = document.getElementById("followupDaysInput");
+      const tbody = document.getElementById("referralTableBody");
+      const emptyState = document.getElementById("referralEmptyState");
+      const alertBox = document.getElementById("referralAlertBox");
+      const totalBadge = document.getElementById("totalEntriesBadge");
+      const dueBadge = document.getElementById("followupDueBadge");
+
+      if (!dateContactedInput.value) {
+        dateContactedInput.value = new Date().toISOString().slice(0, 10);
+      }
+
+      function showAlert(message, type) {
+        alertBox.textContent = message;
+        alertBox.className = `alert alert-${type} rounded-4 mb-4`;
+        alertBox.classList.remove("d-none");
+      }
+
+      function loadEntries() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveEntries(entries) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+      }
+
+      function getFollowupDays() {
+        const stored = parseInt(localStorage.getItem(DAYS_KEY) || "7", 10);
+        return Number.isFinite(stored) && stored >= 1 ? stored : 7;
+      }
+
+      function isFollowupDue(entry, thresholdDays) {
+        if ((entry.status || "").toLowerCase() !== "sent") return false;
+        const contacted = new Date(`${entry.date_contacted}T00:00:00`);
+        if (Number.isNaN(contacted.getTime())) return false;
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffDays = Math.floor((today - contacted) / (1000 * 60 * 60 * 24));
+        return diffDays >= thresholdDays;
+      }
+
+      function validateEntry(entry) {
+        if (!entry || typeof entry !== "object") return "Entry must be an object.";
+        if (!String(entry.contact_name || "").trim()) return "contact_name is required.";
+        if (!String(entry.relationship || "").trim()) return "relationship is required.";
+        if (!String(entry.company || "").trim()) return "company is required.";
+        const d = String(entry.date_contacted || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(new Date(`${d}T00:00:00`).getTime())) {
+          return "date_contacted must be YYYY-MM-DD.";
+        }
+        const st = String(entry.status || "").trim().toLowerCase();
+        if (!ALLOWED_STATUSES.includes(st)) return "Invalid status.";
+        return null;
+      }
+
+      function renderTable() {
+        const entries = loadEntries();
+        const thresholdDays = getFollowupDays();
+        followupDaysInput.value = String(thresholdDays);
+        tbody.innerHTML = "";
+
+        let dueCount = 0;
+        entries.forEach((entry) => {
+          const due = isFollowupDue(entry, thresholdDays);
+          if (due) dueCount += 1;
+
+          const tr = document.createElement("tr");
+          if (due) tr.classList.add("table-warning");
+
+          const tdName = document.createElement("td");
+          const strongName = document.createElement("strong");
+          strongName.textContent = entry.contact_name;
+          tdName.appendChild(strongName);
+          if (entry.notes) {
+            const noteDiv = document.createElement("div");
+            noteDiv.className = "small text-muted";
+            noteDiv.textContent = entry.notes;
+            tdName.appendChild(noteDiv);
+          }
+
+          const tdRel = document.createElement("td");
+          tdRel.textContent = entry.relationship;
+
+          const tdComp = document.createElement("td");
+          tdComp.textContent = entry.company;
+
+          const tdDate = document.createElement("td");
+          tdDate.textContent = entry.date_contacted;
+
+          const tdStatus = document.createElement("td");
+          const statusBadge = document.createElement("span");
+          statusBadge.className = "badge bg-light text-dark border rounded-pill text-capitalize";
+          statusBadge.textContent = entry.status;
+          tdStatus.appendChild(statusBadge);
+
+          const tdFollow = document.createElement("td");
+          if (due) {
+            const dueBadgeEl = document.createElement("span");
+            dueBadgeEl.className = "badge bg-warning-subtle text-warning-emphasis border border-warning rounded-pill";
+            dueBadgeEl.innerHTML = '<i class="fa-solid fa-clock me-1" aria-hidden="true"></i>Follow-up Due';
+            tdFollow.appendChild(dueBadgeEl);
+          } else {
+            const okSpan = document.createElement("span");
+            okSpan.className = "small text-muted";
+            okSpan.textContent = entry.status === "replied" || entry.status === "referred" ? "Completed" : "On track";
+            tdFollow.appendChild(okSpan);
+          }
+
+          const tdActions = document.createElement("td");
+          tdActions.className = "text-end text-nowrap";
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn btn-sm btn-outline-primary rounded-pill me-1";
+          editBtn.setAttribute("aria-label", `Edit ${entry.contact_name}`);
+          editBtn.innerHTML = '<i class="fa-solid fa-pen"></i>';
+          editBtn.addEventListener("click", () => {
+            editingIdInput.value = entry.id;
+            contactNameInput.value = entry.contact_name;
+            relationshipInput.value = entry.relationship;
+            companyInput.value = entry.company;
+            dateContactedInput.value = entry.date_contacted;
+            statusInput.value = entry.status;
+            notesInput.value = entry.notes || "";
+            formTitle.textContent = `Edit Referral Contact: ${entry.contact_name}`;
+            cancelEditBtn.classList.remove("d-none");
+            contactNameInput.focus();
+          });
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-sm btn-outline-danger rounded-pill";
+          delBtn.setAttribute("aria-label", `Delete ${entry.contact_name}`);
+          delBtn.innerHTML = '<i class="fa-solid fa-trash"></i>';
+          delBtn.addEventListener("click", () => {
+            const remaining = loadEntries().filter((x) => x.id !== entry.id);
+            saveEntries(remaining);
+            renderTable();
+          });
+
+          tdActions.appendChild(editBtn);
+          tdActions.appendChild(delBtn);
+
+          tr.append(tdName, tdRel, tdComp, tdDate, tdStatus, tdFollow, tdActions);
+          tbody.appendChild(tr);
+        });
+
+        emptyState.classList.toggle("d-none", entries.length > 0);
+        totalBadge.textContent = `${entries.length} Contact${entries.length === 1 ? "" : "s"}`;
+        dueBadge.textContent = `${dueCount} Follow-up${dueCount === 1 ? "" : "s"} Due`;
+      }
+
+      function resetForm() {
+        editingIdInput.value = "";
+        form.reset();
+        dateContactedInput.value = new Date().toISOString().slice(0, 10);
+        statusInput.value = "sent";
+        formTitle.innerHTML = '<i class="fa-solid fa-user-plus text-primary me-1"></i> Log Referral Contact';
+        cancelEditBtn.classList.add("d-none");
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const entry = {
+          id: editingIdInput.value || `ref_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          contact_name: contactNameInput.value.trim(),
+          relationship: relationshipInput.value.trim(),
+          company: companyInput.value.trim(),
+          date_contacted: dateContactedInput.value.trim(),
+          status: statusInput.value.trim().toLowerCase(),
+          notes: notesInput.value.trim(),
+        };
+        const err = validateEntry(entry);
+        if (err) {
+          showAlert(err, "danger");
+          return;
+        }
+        const entries = loadEntries();
+        const idx = entries.findIndex((x) => x.id === entry.id);
+        if (idx >= 0) {
+          entries[idx] = entry;
+        } else {
+          entries.unshift(entry);
+        }
+        saveEntries(entries);
+        resetForm();
+        alertBox.classList.add("d-none");
+        renderTable();
+      });
+
+      cancelEditBtn.addEventListener("click", resetForm);
+
+      followupDaysInput.addEventListener("change", () => {
+        const val = Math.max(1, parseInt(followupDaysInput.value || "7", 10) || 7);
+        localStorage.setItem(DAYS_KEY, String(val));
+        renderTable();
+      });
+
+      document.getElementById("btnExportReferralsJson").addEventListener("click", () => {
+        const payload = {
+          schema_version: "1.0",
+          followup_days: getFollowupDays(),
+          entries: loadEntries(),
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "referral-contacts.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById("importReferralsFile").addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const rawEntries = Array.isArray(parsed) ? parsed : parsed?.entries;
+          if (!Array.isArray(rawEntries)) {
+            throw new Error("JSON must contain an 'entries' array.");
+          }
+          const validated = rawEntries.map((item, i) => {
+            const err = validateEntry(item);
+            if (err) throw new Error(`Entry #${i + 1}: ${err}`);
+            return {
+              id: String(item.id || `ref_${Date.now()}_${i}`),
+              contact_name: String(item.contact_name).trim(),
+              relationship: String(item.relationship).trim(),
+              company: String(item.company).trim(),
+              date_contacted: String(item.date_contacted).trim(),
+              status: String(item.status).trim().toLowerCase(),
+              notes: String(item.notes || "").trim(),
+            };
+          });
+          if (!Array.isArray(parsed) && parsed.followup_days !== undefined) {
+            const d = parseInt(parsed.followup_days, 10);
+            if (!Number.isFinite(d) || d < 1) throw new Error("followup_days must be a positive integer.");
+            localStorage.setItem(DAYS_KEY, String(d));
+          }
+          saveEntries(validated);
+          renderTable();
+          showAlert(`Imported ${validated.length} referral contact(s) successfully.`, "success");
+        } catch (err) {
+          showAlert(`Import rejected (existing data preserved): ${err.message}`, "danger");
+        }
+      });
+
+      renderTable();
+    })();
+  </script>
+</body>
+
+</html>

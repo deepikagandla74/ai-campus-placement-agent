@@ -1969,6 +1969,12 @@ def api_switch_drive_day_checklist_mode():
         return jsonify({"success": False, "error": "Internal error switching mode."}), 500
 
 
+@tracker_bp.route("/referral-tracker", methods=["GET"])
+def referral_tracker_view():
+    """Render the local-device Referral Outreach Tracker page."""
+    return render_template("referral_tracker.html")
+
+
 
 @tracker_bp.route("/applications/import/preview", methods=["POST"])
 def preview_application_import():
