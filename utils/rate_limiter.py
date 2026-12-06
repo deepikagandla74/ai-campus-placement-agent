@@ -107,7 +107,142 @@ class InMemoryRateLimiter:
 
 
 # Global rate limiter instance
-limiter = InMemoryRateLimiter()
+import os as _os
+import sqlite3 as _sqlite3
+import json as _json
+
+
+class SharedRateLimiter(InMemoryRateLimiter):
+    """
+    Shared sliding-window rate limiter backed by SQLite so multiple application
+    instances (e.g., serverless workers) enforce the exact same limits (#1039).
+    """
+
+    def __init__(
+        self,
+        db_path: Optional[str] = None,
+        default_limit: int = 60,
+        default_window_seconds: int = 60,
+    ):
+        super().__init__(
+            default_limit=default_limit,
+            default_window_seconds=default_window_seconds,
+        )
+        self.db_path = db_path or _os.environ.get(
+            "RATE_LIMIT_DB_PATH",
+            _os.path.join(_os.path.dirname(_os.path.dirname(__file__)), "instance", "rate_limits.db"),
+        )
+        _os.makedirs(_os.path.dirname(self.db_path), exist_ok=True)
+        self._init_db()
+
+    def _connect(self) -> _sqlite3.Connection:
+        conn = _sqlite3.connect(self.db_path, timeout=10.0, isolation_level=None)
+        conn.execute("PRAGMA journal_mode=WAL;")
+        return conn
+
+    def _init_db(self) -> None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS rate_limit_records (
+                        rate_key TEXT PRIMARY KEY,
+                        timestamps_json TEXT NOT NULL,
+                        updated_at REAL NOT NULL
+                    )
+                    """
+                )
+            finally:
+                conn.close()
+
+    def is_allowed(
+        self, key: str, max_requests: int, window_seconds: int
+    ) -> Tuple[bool, int, float]:
+        now = time.time()
+        cutoff = now - window_seconds
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute(
+                    "SELECT timestamps_json FROM rate_limit_records WHERE rate_key = ?",
+                    (key,),
+                ).fetchone()
+                timestamps = _json.loads(row[0]) if row else []
+                fresh = [ts for ts in timestamps if ts > cutoff]
+
+                if len(fresh) >= max_requests:
+                    earliest = fresh[0]
+                    reset_seconds = max(1.0, (earliest + window_seconds) - now)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO rate_limit_records (rate_key, timestamps_json, updated_at) VALUES (?, ?, ?)",
+                        (key, _json.dumps(fresh), now),
+                    )
+                    conn.execute("COMMIT")
+                    return False, 0, reset_seconds
+
+                fresh.append(now)
+                conn.execute(
+                    "INSERT OR REPLACE INTO rate_limit_records (rate_key, timestamps_json, updated_at) VALUES (?, ?, ?)",
+                    (key, _json.dumps(fresh), now),
+                )
+                conn.execute("COMMIT")
+                remaining = max(0, max_requests - len(fresh))
+                earliest = fresh[0]
+                reset_seconds = max(1.0, (earliest + window_seconds) - now)
+                return True, remaining, reset_seconds
+            except Exception:
+                try:
+                    conn.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+            finally:
+                conn.close()
+
+    def get_remaining(
+        self, key: str, max_requests: int, window_seconds: int
+    ) -> Tuple[int, int, float]:
+        now = time.time()
+        cutoff = now - window_seconds
+
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT timestamps_json FROM rate_limit_records WHERE rate_key = ?",
+                    (key,),
+                ).fetchone()
+                timestamps = _json.loads(row[0]) if row else []
+                fresh = [ts for ts in timestamps if ts > cutoff]
+                used = len(fresh)
+                remaining = max(0, max_requests - used)
+                reset_seconds = (
+                    max(1.0, (fresh[0] + window_seconds) - now) if fresh else 0.0
+                )
+                return remaining, max_requests, reset_seconds
+            finally:
+                conn.close()
+
+    def reset(self):
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("DELETE FROM rate_limit_records")
+            finally:
+                conn.close()
+
+
+def create_rate_limiter() -> InMemoryRateLimiter:
+    backend = _os.environ.get("RATE_LIMIT_BACKEND", "shared").lower()
+    if backend == "memory":
+        return InMemoryRateLimiter()
+    return SharedRateLimiter()
+
+
+limiter = create_rate_limiter()
 
 
 def parse_rate_limit(limit_val: Any) -> Tuple[int, int]:
