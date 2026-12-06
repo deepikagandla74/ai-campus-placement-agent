@@ -1,0 +1,92 @@
+{
+  "categories": [
+    {
+      "key": "marksheets",
+      "title": "Academic Marksheets & Transcripts",
+      "icon": "fa-graduation-cap",
+      "items": [
+        {
+          "id": "doc_10th_marksheet",
+          "text": "10th / SSC original marksheet & passing certificate (+ 2 photocopies)",
+          "note": "Check board seal and date of birth match your ID"
+        },
+        {
+          "id": "doc_12th_marksheet",
+          "text": "12th / HSC / Diploma original marksheets (+ 2 photocopies)",
+          "note": "Include consolidated and individual year marksheets"
+        },
+        {
+          "id": "doc_sem_marksheets",
+          "text": "All college semester marksheets / provisional transcript up to latest semester",
+          "note": "Ensure no missing semester sheets or pending backlog clearances"
+        }
+      ]
+    },
+    {
+      "key": "identity_photos",
+      "title": "ID Proof & Passport Photos",
+      "icon": "fa-id-card",
+      "items": [
+        {
+          "id": "doc_college_id",
+          "text": "Valid College Student ID Card",
+          "note": "Required for campus entry and placement hall verification"
+        },
+        {
+          "id": "doc_govt_id",
+          "text": "Original Government Photo ID Proof (Aadhaar / PAN / Passport / Driving License) + 2 copies",
+          "note": "Carry the exact ID used during company registration"
+        },
+        {
+          "id": "doc_passport_photos",
+          "text": "4-6 recent passport-size colour photographs (formal attire, plain background)",
+          "note": "Write your name and roll number lightly on the back if asked"
+        }
+      ]
+    },
+    {
+      "key": "resume_copies",
+      "title": "Resume & Application Copies",
+      "icon": "fa-file-lines",
+      "items": [
+        {
+          "id": "doc_resume_copies",
+          "text": "3-5 printed copies of your latest tailored resume on clean A4 paper",
+          "note": "Keep unfolded in a neat document folder"
+        },
+        {
+          "id": "doc_admit_card",
+          "text": "Printed placement drive admit card / hall ticket or interview call email",
+          "note": "Save an offline PDF copy on your phone as backup"
+        }
+      ]
+    },
+    {
+      "key": "certificates_offers",
+      "title": "Certificates & Offer Letters",
+      "icon": "fa-award",
+      "items": [
+        {
+          "id": "doc_internship_certs",
+          "text": "Internship completion certificates & experience letters (+ photocopies)",
+          "note": "Bring proof for every internship listed on your resume"
+        },
+        {
+          "id": "doc_skill_certs",
+          "text": "Relevant technical / hackathon / achievement certificates",
+          "note": "Only carry certificates relevant to the role or mentioned in resume"
+        },
+        {
+          "id": "doc_offer_letters",
+          "text": "Prior / existing offer letters or relieving letters (if applicable / required by T&P)",
+          "note": "Needed for placement policy verification or lateral/internship conversions"
+        },
+        {
+          "id": "doc_category_bonafide",
+          "text": "College bonafide / NOC / gap explanation or category certificate (if applicable)",
+          "note": "Verify with your Training & Placement cell before drive day"
+        }
+      ]
+    }
+  ]
+}

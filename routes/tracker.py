@@ -1969,6 +1969,74 @@ def api_switch_drive_day_checklist_mode():
         return jsonify({"success": False, "error": "Internal error switching mode."}), 500
 
 
+@tracker_bp.route("/document-checklist", methods=["GET"])
+def document_checklist_view():
+    """Render the placement-day document checklist backed by data/document_checklist.json and session state."""
+    from utils.document_checklist_service import get_document_checklist
+
+    checklist = get_document_checklist(flask_session)
+    return render_template(
+        "document_checklist.html",
+        checklist=checklist,
+    )
+
+
+@tracker_bp.route("/api/document-checklist/toggle", methods=["POST"])
+def api_toggle_document_checklist_item():
+    """Persist tick state for a document checklist item in the current session."""
+    from utils.document_checklist_service import toggle_document_item
+
+    payload = request.get_json(silent=True) or {}
+    item_id = (payload.get("item_id") or "").strip()
+    if not item_id:
+        return jsonify({"success": False, "error": "Missing item_id."}), 400
+    completed = bool(payload.get("completed", False))
+    checklist = toggle_document_item(flask_session, item_id=item_id, completed=completed)
+    return jsonify({"success": True, "checklist": checklist}), 200
+
+
+@tracker_bp.route("/api/document-checklist/item", methods=["POST"])
+def api_add_document_checklist_item():
+    """Add a custom document item to the session checklist."""
+    from utils.document_checklist_service import add_custom_document_item
+
+    payload = request.get_json(silent=True) or {}
+    text = (payload.get("text") or "").strip()
+    category_key = (payload.get("category") or "custom").strip()
+    if not text:
+        return jsonify({"success": False, "error": "Document description is required."}), 400
+    new_item, checklist = add_custom_document_item(
+        flask_session,
+        text=text,
+        category_key=category_key,
+    )
+    return jsonify({"success": True, "item": new_item, "checklist": checklist}), 201
+
+
+@tracker_bp.route("/api/document-checklist/item", methods=["DELETE"])
+def api_remove_document_checklist_item():
+    """Remove a custom document item from the session checklist."""
+    from utils.document_checklist_service import remove_custom_document_item
+
+    payload = request.get_json(silent=True) or {}
+    item_id = (payload.get("item_id") or request.args.get("item_id") or "").strip()
+    if not item_id:
+        return jsonify({"success": False, "error": "Missing item_id."}), 400
+    removed, checklist = remove_custom_document_item(flask_session, item_id=item_id)
+    if not removed:
+        return jsonify({"success": False, "error": "Custom item not found."}), 404
+    return jsonify({"success": True, "checklist": checklist}), 200
+
+
+@tracker_bp.route("/api/document-checklist/reset", methods=["POST"])
+def api_reset_document_checklist():
+    """Reset ticks and custom items in the current session."""
+    from utils.document_checklist_service import reset_document_checklist
+
+    checklist = reset_document_checklist(flask_session)
+    return jsonify({"success": True, "checklist": checklist}), 200
+
+
 
 @tracker_bp.route("/applications/import/preview", methods=["POST"])
 def preview_application_import():
