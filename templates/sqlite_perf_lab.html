@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() if csrf_token is defined else '' }}">
+    <title>SQLite WAL Mode & Multi-Threaded Concurrency Profiler</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar navbar-expand-lg border-bottom mb-4">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="/">AI Campus Placement Agent</a>
+            <div class="d-flex flex-wrap gap-2">
+                <a href="/" class="btn btn-outline-secondary btn-sm">Resume Analyzer</a>
+                <a href="/sqlite-perf-lab" class="btn btn-primary btn-sm">SQLite WAL Profiler</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container pb-5">
+        <div class="mb-4">
+            <h1 class="h3 mb-1">SQLite WAL Mode & Multi-Threaded Concurrency Profiler</h1>
+            <p class="text-muted mb-0">
+                Verify production SQLite pragmas (<code>journal_mode=WAL</code>, <code>synchronous=NORMAL</code>,
+                <code>busy_timeout=5000</code>, <code>cache_size=-16000</code>) and benchmark multi-threaded read/write
+                throughput against default rollback journal mode.
+            </p>
+        </div>
+
+        <div id="sqlitePerfAlertBanner" class="alert d-none" role="status" aria-live="polite"></div>
+
+        <!-- Active WAL Pragma Verification Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-primary text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-primary">journal_mode</div>
+                    <div class="h4 fw-bold text-primary font-monospace mb-0">{{ pragmas.journal_mode | upper }}</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-success text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-success">synchronous</div>
+                    <div class="h4 fw-bold text-success font-monospace mb-0">{{ pragmas.synchronous_label }}</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-info text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-info-emphasis">busy_timeout</div>
+                    <div class="h4 fw-bold text-info-emphasis font-monospace mb-0">{{ pragmas.busy_timeout_ms }} ms
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-warning text-center p-2 h-100">
+                    <div class="small text-uppercase fw-bold text-warning-emphasis">cache_size</div>
+                    <div class="h4 fw-bold text-warning-emphasis font-monospace mb-0">{{ pragmas.cache_size }} KiB</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 1: Concurrency Benchmark Workload Configuration -->
+        <section class="card shadow-sm mb-4">
+            <div class="card-header">
+                <h2 class="h5 mb-0">1. Multi-Threaded Read/Write Contention Benchmark</h2>
+            </div>
+            <div class="card-body">
+                <form id="sqliteBenchmarkForm" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label for="sqlBenchReaders" class="form-label small fw-semibold">Reader Threads (1–16)</label>
+                        <input type="number" min="1" max="16" value="6" class="form-control form-control-sm"
+                            id="sqlBenchReaders" name="reader_threads" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="sqlBenchWriters" class="form-label small fw-semibold">Writer Threads (1–8)</label>
+                        <input type="number" min="1" max="8" value="3" class="form-control form-control-sm"
+                            id="sqlBenchWriters" name="writer_threads" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="sqlBenchOps" class="form-label small fw-semibold">Ops per Worker (5–100)</label>
+                        <input type="number" min="5" max="100" value="25" class="form-control form-control-sm"
+                            id="sqlBenchOps" name="ops_per_worker" required>
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button type="submit" id="btnRunSqliteBenchmark" class="btn btn-primary btn-sm">
+                            Run Default vs. WAL Benchmark
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- Step 2: Side-by-Side Comparison Results -->
+        <section id="sqliteBenchResultsSection" class="d-none vstack gap-3" aria-live="polite">
+            <div id="sqliteBenchHeadlineAlert" class="alert alert-success mb-0"></div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="card border-danger shadow-sm h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <strong class="text-danger small">BASELINE: Default Rollback Journal (DELETE)</strong>
+                            <span id="defaultLockErrorsBadge" class="badge bg-danger">0 lock errors</span>
+                        </div>
+                        <div class="card-body small" id="defaultModeMetricsBody"></div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card border-success shadow-sm h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <strong class="text-success small">TUNED: WAL + NORMAL + busy_timeout=5000</strong>
+                            <span id="walLockErrorsBadge" class="badge bg-success">0 lock errors</span>
+                        </div>
+                        <div class="card-body small" id="walModeMetricsBody"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/sqlite_perf_lab.js') }}"></script>
+</body>
+
+</html>
