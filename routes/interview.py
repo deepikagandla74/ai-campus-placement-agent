@@ -514,6 +514,8 @@ def submit_interview_answer(analysis_id: str):
         is_timed = bool(post_data.get("is_timed", False))
         raw_taken = post_data.get("time_taken_seconds")
         raw_limit = post_data.get("time_limit_seconds")
+        raw_elapsed = post_data.get("elapsed_seconds")
+        raw_word_count = post_data.get("word_count")
 
         time_taken_seconds = None
         if raw_taken is not None:
@@ -522,12 +524,32 @@ def submit_interview_answer(analysis_id: str):
             except (ValueError, TypeError):
                 time_taken_seconds = None
 
+        elapsed_seconds = None
+        if raw_elapsed is not None and not isinstance(raw_elapsed, bool):
+            try:
+                elapsed_seconds = max(0, int(round(float(raw_elapsed))))
+            except (ValueError, TypeError):
+                elapsed_seconds = None
+        if elapsed_seconds is None:
+            elapsed_seconds = time_taken_seconds if time_taken_seconds is not None else 0
+
+        if raw_word_count is not None and not isinstance(raw_word_count, bool):
+            try:
+                word_count = max(0, int(raw_word_count))
+            except (ValueError, TypeError):
+                word_count = len(candidate_response.split()) if candidate_response else 0
+        else:
+            word_count = len(candidate_response.split()) if candidate_response else 0
+
         time_limit_seconds = None
         if raw_limit is not None:
             try:
                 time_limit_seconds = max(1, int(round(float(raw_limit))))
             except (ValueError, TypeError):
                 time_limit_seconds = None
+
+        evaluation_results["elapsed_seconds"] = elapsed_seconds
+        evaluation_results["word_count"] = word_count
 
         time_display = None
         if is_timed or time_taken_seconds is not None:
@@ -560,6 +582,8 @@ def submit_interview_answer(analysis_id: str):
             "time_taken_seconds": time_taken_seconds,
             "time_limit_seconds": time_limit_seconds,
             "time_display": time_display,
+            "elapsed_seconds": elapsed_seconds,
+            "word_count": word_count,
             "interviewer_style": target_style,
         }
 
@@ -712,6 +736,8 @@ def submit_interview_answer(analysis_id: str):
             "time_taken_seconds": time_taken_seconds,
             "time_limit_seconds": time_limit_seconds,
             "time_display": time_display,
+            "elapsed_seconds": elapsed_seconds,
+            "word_count": word_count,
         }
 
         if is_completed:

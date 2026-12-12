@@ -377,6 +377,15 @@
                     <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle rounded-pill px-3 py-1">
                       <i class="fa-regular fa-clock text-primary me-1"></i> {{ (ans.time_display or ans.evaluation.time_display)|capitalize }}
                     </span>
+                  {% elif ans.elapsed_seconds is defined and ans.elapsed_seconds is not none %}
+                    <span class="badge bg-secondary-subtle text-dark border border-secondary-subtle rounded-pill px-3 py-1">
+                      <i class="fa-regular fa-clock text-primary me-1"></i> {{ ans.elapsed_seconds }}s
+                    </span>
+                  {% endif %}
+                  {% if ans.word_count is defined and ans.word_count is not none %}
+                    <span class="badge bg-light text-secondary border rounded-pill px-2 py-1">
+                      {{ ans.word_count }} word{{ 's' if ans.word_count != 1 else '' }}
+                    </span>
                   {% endif %}
                 </div>
                 <div class="mb-2 lh-base"><b>Feedback:</b> {{ ans.evaluation.feedback }}</div>
@@ -1071,6 +1080,10 @@
                     <span>Daily: <strong class="text-dark">{{ interview_quota.daily_remaining }}</strong> / {{ interview_quota.daily_limit }}</span>
                   </div>
                   {% endif %}
+                  <small id="elapsedTimeBadge" class="text-secondary fw-semibold font-monospace d-inline-flex align-items-center gap-1" role="status" aria-live="off" aria-label="Elapsed answering time">
+                    <i class="fa-regular fa-clock text-primary" aria-hidden="true"></i>
+                    <span id="elapsedTimeText">00:00</span>
+                  </small>
                   <small id="wordCountBadge" class="text-secondary fw-semibold">0 words</small>
                 </div>
               </div>

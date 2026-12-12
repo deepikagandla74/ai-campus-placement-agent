@@ -3844,13 +3844,69 @@ function initMockInterview() {
   }
 
   // -------------------------------------------------------------
-  // 3. Live Word Counter, Keyboard Shortcuts & Draft Autosave (#475)
+  // 3. Live Word Counter, Elapsed Typing Timer, Shortcuts & Autosave (#475, #1496)
   // -------------------------------------------------------------
+  function countAnswerWords(text) {
+    const trimmed = (text || "").trim();
+    return trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+  }
+
+  function formatElapsedTime(totalSecs) {
+    const s = Math.max(0, Math.floor(totalSecs || 0));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  const elapsedTimeBadge = document.getElementById("elapsedTimeBadge");
+  const elapsedTimeText = document.getElementById("elapsedTimeText");
+  let elapsedTimerStartMs = null;
+  let elapsedSeconds = 0;
+  let elapsedTimerInterval = null;
+  let elapsedTimerRunning = false;
+
+  function renderElapsedTimeBadge() {
+    if (elapsedTimeText) elapsedTimeText.textContent = formatElapsedTime(elapsedSeconds);
+    if (elapsedTimeBadge) {
+      elapsedTimeBadge.className = elapsedTimerRunning
+        ? "text-primary fw-semibold font-monospace d-inline-flex align-items-center gap-1"
+        : "text-secondary fw-semibold font-monospace d-inline-flex align-items-center gap-1";
+    }
+  }
+
+  function startAnswerElapsedTimer() {
+    if (elapsedTimerRunning) return;
+    elapsedTimerRunning = true;
+    elapsedTimerStartMs = Date.now() - elapsedSeconds * 1000;
+    if (!answerTypingStartTime) answerTypingStartTime = elapsedTimerStartMs;
+    renderElapsedTimeBadge();
+    if (!elapsedTimerInterval) {
+      elapsedTimerInterval = setInterval(() => {
+        if (!elapsedTimerRunning || elapsedTimerStartMs === null) return;
+        elapsedSeconds = Math.max(0, Math.floor((Date.now() - elapsedTimerStartMs) / 1000));
+        renderElapsedTimeBadge();
+      }, 1000);
+    }
+  }
+
+  function stopAnswerElapsedTimer() {
+    if (elapsedTimerInterval) {
+      clearInterval(elapsedTimerInterval);
+      elapsedTimerInterval = null;
+    }
+    if (elapsedTimerRunning && elapsedTimerStartMs !== null) {
+      elapsedSeconds = Math.max(0, Math.round((Date.now() - elapsedTimerStartMs) / 1000));
+    }
+    elapsedTimerRunning = false;
+    elapsedTimerStartMs = null;
+    renderElapsedTimeBadge();
+    return elapsedSeconds;
+  }
+
   function triggerWordCounter(inputEl) {
     const wordCountBadge = document.getElementById("wordCountBadge");
     if (!wordCountBadge || !inputEl) return;
-    const text = inputEl.value.trim();
-    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    const words = countAnswerWords(inputEl.value);
     wordCountBadge.innerText = `${words} word${words === 1 ? "" : "s"}`;
     if (words >= 30) {
       wordCountBadge.className = "text-success fw-bold";
@@ -3998,6 +4054,9 @@ function initMockInterview() {
     answerInput.addEventListener("input", () => {
       triggerWordCounter(answerInput);
       updateLiveSpeechTelemetry(answerInput.value);
+      if (!elapsedTimerRunning && (answerInput.value || "").length > 0) {
+        startAnswerElapsedTimer();
+      }
 
       // Hide restored indicator once user resumes typing
       if (draftStatusBadge && draftStatusBadge.innerText.includes("restored")) {
@@ -4015,7 +4074,7 @@ function initMockInterview() {
     // Persist draft immediately before accidental page unload or reload
     window.addEventListener("beforeunload", saveCurrentDraft);
 
-    // Ctrl/Cmd + Enter submits only when the answer is not empty (#475)
+    // Start elapsed timer at first keystroke and support Ctrl/Cmd+Enter submit (#475, #1496)
     answerInput.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
@@ -4023,6 +4082,20 @@ function initMockInterview() {
         if (trimmed.length > 0) {
           chatForm.requestSubmit();
         }
+        return;
+      }
+
+      if (
+        !elapsedTimerRunning &&
+        !answerInput.disabled &&
+        !answerInput.readOnly &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key &&
+        !["Shift", "Control", "Alt", "Meta", "Tab", "Escape", "CapsLock"].includes(e.key)
+      ) {
+        startAnswerElapsedTimer();
       }
     });
   }
@@ -4054,8 +4127,10 @@ function initMockInterview() {
       resetSpeakingButtons();
     }
 
-    // Stop active question countdown timer (#431)
+    // Stop active question countdown timer (#431) & elapsed typing timer (#1496)
     stopQuestionTimer();
+    const stoppedElapsedSeconds = stopAnswerElapsedTimer();
+    const answerWordCount = countAnswerWords(answer);
     const isAnswerTimed = isTimedMode;
     let timeTakenSeconds = 0;
     let timeLimitSeconds = null;
@@ -4063,14 +4138,14 @@ function initMockInterview() {
       timeLimitSeconds = allocatedSeconds;
       timeTakenSeconds = Math.min(allocatedSeconds, Math.max(1, allocatedSeconds - remainingSeconds));
     } else {
-      timeTakenSeconds = speechSeconds || (answerTypingStartTime ? Math.max(1, Math.round((Date.now() - answerTypingStartTime) / 1000)) : 30);
+      timeTakenSeconds = speechSeconds || stoppedElapsedSeconds || 30;
     }
 
     const analysisId = chatForm.getAttribute("data-analysis-id");
 
     // Compute final speech and non-verbal telemetry metrics
     const finalSpeechMetrics = {
-      duration_seconds: speechSeconds || (answerTypingStartTime ? Math.max(5, Math.round((Date.now() - answerTypingStartTime) / 1000)) : 30),
+      duration_seconds: speechSeconds || (stoppedElapsedSeconds > 0 ? stoppedElapsedSeconds : 30),
       words_per_minute: lastMeasuredWpm || 130,
       filler_word_count: lastMeasuredFillerCount || 0,
       eye_contact_ratio: totalVideoFrames > 0 ? (eyeCenteredFrames / totalVideoFrames) : 0.85,
@@ -4109,6 +4184,8 @@ function initMockInterview() {
           is_timed: isAnswerTimed,
           time_taken_seconds: timeTakenSeconds,
           time_limit_seconds: timeLimitSeconds,
+          elapsed_seconds: stoppedElapsedSeconds,
+          word_count: answerWordCount,
         }),
       });
 
