@@ -1071,60 +1071,20 @@ def create_app(config_override=None) -> Flask:
     @app.after_request
     def set_security_headers(response):
         """
-        Applies security headers to every HTTP response:
-        - Content-Security-Policy (CSP) restricting script, style, and connect sources
+        Applies standard defense-in-depth security headers to every HTTP response (#1502):
+        - Content-Security-Policy (CSP) permitting local scripts and Bootstrap/CDN assets
         - X-Content-Type-Options: nosniff
         - X-Frame-Options: SAMEORIGIN
         - Referrer-Policy: strict-origin-when-cross-origin
-        - Permissions-Policy: camera=(), microphone=(), geolocation=()
+        - Permissions-Policy: camera=(self), microphone=(self), geolocation=()
         """
-        from utils.captcha import is_captcha_enabled, get_captcha_provider
+        from utils.security_headers import apply_security_headers
 
-        script_sources = ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://va.vercel-scripts.com"]
-        style_sources = ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://fonts.googleapis.com"]
-        connect_sources = ["'self'", "https://va.vercel-scripts.com", "https://vitals.vercel-insights.com"]
-        frame_sources = ["'self'"]
-
-        if is_captcha_enabled():
-            provider = get_captcha_provider()
-            if provider == "turnstile":
-                script_sources.append("https://challenges.cloudflare.com")
-                frame_sources.append("https://challenges.cloudflare.com")
-                connect_sources.append("https://challenges.cloudflare.com")
-            elif provider == "hcaptcha":
-                script_sources.extend(["https://js.hcaptcha.com", "https://newassets.hcaptcha.com"])
-                frame_sources.extend(["https://newassets.hcaptcha.com", "https://*.hcaptcha.com"])
-                connect_sources.extend(["https://api.hcaptcha.com", "https://newassets.hcaptcha.com"])
-                style_sources.append("https://newassets.hcaptcha.com")
-        else:
-            provider = ""
-
-        csp_directives = [
-            "default-src 'self'",
-            f"script-src {' '.join(script_sources)}",
-            f"style-src {' '.join(style_sources)}",
-            "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
-            "img-src 'self' data: https:",
-            f"connect-src {' '.join(connect_sources)}",
-            f"frame-src {' '.join(frame_sources)}",
-            "frame-ancestors 'self'",
-        ]
-        response.headers["Content-Security-Policy"] = "; ".join(csp_directives)
         report_only_enabled = current_app.config.get(
             "CSP_REPORT_ONLY_ENABLED",
             getattr(config, "CSP_REPORT_ONLY_ENABLED", True),
         )
-        if report_only_enabled:
-            from utils.csp_report_service import build_csp_report_only_header
-            response.headers["Content-Security-Policy-Report-Only"] = build_csp_report_only_header(
-                report_uri="/api/csp-report",
-                captcha_provider=provider,
-                captcha_enabled=is_captcha_enabled(),
-            )
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "SAMEORIGIN"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()"
+        apply_security_headers(response, report_only_enabled=report_only_enabled)
 
         # Apply caching directives and personal data protection (#857)
         is_authenticated = bool(flask_session.get("user_id"))

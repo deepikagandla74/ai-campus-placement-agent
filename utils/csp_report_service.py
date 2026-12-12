@@ -128,7 +128,7 @@ def build_csp_report_only_header(
         "default-src 'self'",
         f"script-src {' '.join(script_sources)}",
         f"style-src {' '.join(style_sources)}",
-        "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com",
+        "font-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
         "img-src 'self' data:",
         f"connect-src {' '.join(connect_sources)}",
         f"frame-src {' '.join(frame_sources)}",
