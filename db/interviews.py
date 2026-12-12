@@ -127,6 +127,184 @@ def get_interview_session(interview_id: str, db_path: Optional[str] = None) -> O
         return None
 
 
+def ensure_interview_answers_table(conn=None) -> None:
+    """Ensures the per-answer interview_answers table exists."""
+    if conn is not None:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS interview_answers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                analysis_id TEXT NOT NULL DEFAULT '',
+                question_index INTEGER NOT NULL,
+                question_text TEXT NOT NULL DEFAULT '',
+                question_type TEXT NOT NULL DEFAULT 'Technical',
+                answer_text TEXT NOT NULL DEFAULT '',
+                score REAL NOT NULL DEFAULT 0.0,
+                technical_accuracy REAL,
+                communication_score REAL,
+                confidence_score REAL,
+                verbal_clarity_score REAL,
+                evaluation_json TEXT NOT NULL DEFAULT '{}',
+                attempt_number INTEGER NOT NULL DEFAULT 1,
+                submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(session_id, question_index)
+            )
+        """)
+        return
+
+    with transaction() as cursor:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS interview_answers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                analysis_id TEXT NOT NULL DEFAULT '',
+                question_index INTEGER NOT NULL,
+                question_text TEXT NOT NULL DEFAULT '',
+                question_type TEXT NOT NULL DEFAULT 'Technical',
+                answer_text TEXT NOT NULL DEFAULT '',
+                score REAL NOT NULL DEFAULT 0.0,
+                technical_accuracy REAL,
+                communication_score REAL,
+                confidence_score REAL,
+                verbal_clarity_score REAL,
+                evaluation_json TEXT NOT NULL DEFAULT '{}',
+                attempt_number INTEGER NOT NULL DEFAULT 1,
+                submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(session_id, question_index)
+            )
+        """)
+
+
+def _extract_numeric_interview_score(ans_record: Dict[str, Any]) -> Dict[str, Optional[float]]:
+    eval_block = ans_record.get("evaluation") if isinstance(ans_record.get("evaluation"), dict) else {}
+
+    def _to_float(val: Any) -> Optional[float]:
+        if isinstance(val, bool) or val is None:
+            return None
+        try:
+            return round(float(val), 2)
+        except (ValueError, TypeError):
+            return None
+
+    tech = _to_float(eval_block.get("technical_accuracy"))
+    comm = _to_float(eval_block.get("communication_score"))
+    conf = _to_float(eval_block.get("confidence_score"))
+    clarity = _to_float(eval_block.get("verbal_clarity_score"))
+
+    explicit = (
+        _to_float(ans_record.get("score"))
+        or _to_float(eval_block.get("score"))
+        or _to_float(eval_block.get("overall_score"))
+        or _to_float(eval_block.get("star_score"))
+    )
+    if explicit is not None:
+        overall = explicit
+    else:
+        parts = [v for v in (tech, comm, conf, clarity) if v is not None]
+        overall = round(sum(parts) / len(parts), 2) if parts else 0.0
+
+    return {
+        "score": overall,
+        "technical_accuracy": tech,
+        "communication_score": comm,
+        "confidence_score": conf,
+        "verbal_clarity_score": clarity,
+    }
+
+
+def _sync_interview_answers_table(cursor, interview_id: str, analysis_id: str, answers_list: list) -> None:
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS interview_answers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            analysis_id TEXT NOT NULL DEFAULT '',
+            question_index INTEGER NOT NULL,
+            question_text TEXT NOT NULL DEFAULT '',
+            question_type TEXT NOT NULL DEFAULT 'Technical',
+            answer_text TEXT NOT NULL DEFAULT '',
+            score REAL NOT NULL DEFAULT 0.0,
+            technical_accuracy REAL,
+            communication_score REAL,
+            confidence_score REAL,
+            verbal_clarity_score REAL,
+            evaluation_json TEXT NOT NULL DEFAULT '{}',
+            attempt_number INTEGER NOT NULL DEFAULT 1,
+            submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(session_id, question_index)
+        )
+    """)
+    if not answers_list:
+        cursor.execute("DELETE FROM interview_answers WHERE session_id = ?", (interview_id,))
+        return
+
+    for idx, ans in enumerate(answers_list):
+        if not isinstance(ans, dict):
+            continue
+        q_idx = int(ans.get("question_index", idx))
+        scores = _extract_numeric_interview_score(ans)
+        eval_block = ans.get("evaluation") if isinstance(ans.get("evaluation"), dict) else {}
+        cursor.execute(
+            """
+            INSERT INTO interview_answers (
+                session_id, analysis_id, question_index, question_text, question_type,
+                answer_text, score, technical_accuracy, communication_score,
+                confidence_score, verbal_clarity_score, evaluation_json, attempt_number
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id, question_index) DO UPDATE SET
+                analysis_id = excluded.analysis_id,
+                question_text = excluded.question_text,
+                question_type = excluded.question_type,
+                answer_text = excluded.answer_text,
+                score = excluded.score,
+                technical_accuracy = excluded.technical_accuracy,
+                communication_score = excluded.communication_score,
+                confidence_score = excluded.confidence_score,
+                verbal_clarity_score = excluded.verbal_clarity_score,
+                evaluation_json = excluded.evaluation_json,
+                attempt_number = excluded.attempt_number,
+                submitted_at = CURRENT_TIMESTAMP
+            """,
+            (
+                interview_id,
+                analysis_id or "",
+                q_idx,
+                str(ans.get("question", "")),
+                str(ans.get("type", "Technical")),
+                str(ans.get("answer", "")),
+                float(scores["score"] or 0.0),
+                scores["technical_accuracy"],
+                scores["communication_score"],
+                scores["confidence_score"],
+                scores["verbal_clarity_score"],
+                json.dumps(eval_block),
+                int(ans.get("attempt_number", 1) or 1),
+            ),
+        )
+
+
+def get_interview_answers(interview_id: str, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Returns persisted per-question answers and scores for an interview session."""
+    with get_connection(db_path) as conn:
+        ensure_interview_answers_table(conn)
+        conn.commit()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM interview_answers WHERE session_id = ? ORDER BY question_index ASC",
+            (interview_id,),
+        )
+        rows = cursor.fetchall()
+        results: List[Dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            try:
+                item["evaluation"] = json.loads(item.get("evaluation_json") or "{}")
+            except (json.JSONDecodeError, TypeError):
+                item["evaluation"] = {}
+            results.append(item)
+        return results
+
+
 def update_interview_session(
     interview_id: str,
     current_question_index: int,
@@ -134,8 +312,14 @@ def update_interview_session(
     completed: bool,
     db_path: Optional[str] = None,
 ) -> None:
-    """Updates the progress, answer list, and completion status of an active interview session."""
+    """
+    Updates the progress, answer list, and completion status of an active interview session,
+    persisting every answer and score into both `interviews` and `interview_answers`.
+    """
     with transaction(db_path) as cursor:
+        cursor.execute("SELECT analysis_id FROM interviews WHERE id = ?", (interview_id,))
+        row = cursor.fetchone()
+        analysis_id = row["analysis_id"] if row else ""
         cursor.execute(
             """
             UPDATE interviews
@@ -144,6 +328,7 @@ def update_interview_session(
             """,
             (current_question_index, json.dumps(answers_list), 1 if completed else 0, interview_id),
         )
+        _sync_interview_answers_table(cursor, interview_id, analysis_id, answers_list)
         logger.info(
             f"Interview session {interview_id} updated. "
             f"Current index: {current_question_index}. Completed: {completed}"

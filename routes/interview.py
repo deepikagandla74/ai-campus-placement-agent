@@ -396,9 +396,38 @@ def interview(analysis_id: str) -> str:
             conn.close()
         interview_session = get_interview_session(session_id)
 
-    # Check session state status (#265)
+    # Check session state status (#265, #1504)
     from utils.interview_session_service import ensure_interview_session_pause_table
     ensure_interview_session_pause_table()
+
+    if interview_session and not interview_session.get("completed"):
+        q_list = interview_session.get("questions") or []
+        ans_list = interview_session.get("answers") or []
+        furthest_answered = max(
+            (a.get("question_index", -1) for a in ans_list if isinstance(a, dict)),
+            default=-1,
+        )
+        resumed_idx = max(int(interview_session.get("current_question_index") or 0), furthest_answered + 1)
+        if q_list and resumed_idx >= len(q_list):
+            update_interview_session(
+                interview_id=session_id,
+                current_question_index=len(q_list) - 1,
+                answers_list=ans_list,
+                completed=True,
+            )
+            interview_session = get_interview_session(session_id)
+        elif resumed_idx != int(interview_session.get("current_question_index") or 0):
+            update_interview_session(
+                interview_id=session_id,
+                current_question_index=resumed_idx,
+                answers_list=ans_list,
+                completed=False,
+            )
+            interview_session["current_question_index"] = resumed_idx
+
+    if interview_session:
+        interview_session["can_resume"] = not bool(interview_session.get("completed"))
+
     session_status = interview_session.get("status") or ("Completed" if interview_session.get("completed") else "In Progress")
 
     session_summary = None
@@ -450,6 +479,13 @@ def submit_interview_answer(analysis_id: str):
 
         if not session:
             return jsonify({"error": "Mock interview session was not found."}), 404
+
+        if bool(session.get("completed")) or str(session.get("status") or "").strip().lower() == "completed":
+            return jsonify({
+                "success": False,
+                "completed": True,
+                "error": "Completed interview sessions cannot be resumed or modified.",
+            }), 409
 
         # Read JSON POST payloads
         candidate_response = post_data.get("answer", "").strip()
@@ -509,6 +545,23 @@ def submit_interview_answer(analysis_id: str):
                 evaluation_results["star_score"] = star_eval["star_score"]
         else:
             evaluation_results["star_evaluation"] = None
+
+        # Normalize an overall numeric score on evaluation_results for SQLite persistence (#1504)
+        if evaluation_results.get("score") is None:
+            comp_scores = [
+                evaluation_results.get("technical_accuracy"),
+                evaluation_results.get("communication_score"),
+                evaluation_results.get("confidence_score"),
+                evaluation_results.get("verbal_clarity_score"),
+            ]
+            valid_comp = [
+                float(val) for val in comp_scores
+                if isinstance(val, (int, float)) and not isinstance(val, bool)
+            ]
+            if valid_comp:
+                evaluation_results["score"] = round(sum(valid_comp) / len(valid_comp), 2)
+            elif isinstance(evaluation_results.get("star_score"), (int, float)):
+                evaluation_results["score"] = round(float(evaluation_results["star_score"]), 2)
 
         # Timed Answer Mode metadata & telemetry (#431)
         is_timed = bool(post_data.get("is_timed", False))
@@ -616,6 +669,21 @@ def submit_interview_answer(analysis_id: str):
             answers_list=answers_list,
             completed=is_completed
         )
+        try:
+            conn_state = get_db_connection()
+            c_state = conn_state.cursor()
+            c_state.execute(
+                "UPDATE interview_session_state SET current_question_index = ?, status = ? WHERE session_id = ?",
+                (
+                    next_question_index if not is_completed else question_index,
+                    "Completed" if is_completed else "In Progress",
+                    session_id,
+                ),
+            )
+            conn_state.commit()
+            conn_state.close()
+        except Exception:
+            pass
 
         
         # Record preparation activity for candidate streak tracking (#236)
@@ -926,7 +994,7 @@ def api_pause_interview_session(session_id: str):
     q_index = payload.get("question_index")
 
     try:
-        from utils.interview_session_service import pause_interview_session
+        from utils.interview_session_service import SessionCompletedError, pause_interview_session
         result = pause_interview_session(
             session_id=session_id,
             student_id=str(student_id),
@@ -938,6 +1006,8 @@ def api_pause_interview_session(session_id: str):
             "message": "Interview session paused successfully.",
             "data": result
         }), 200
+    except SessionCompletedError as sce:
+        return jsonify({"status": "error", "success": False, "completed": True, "message": str(sce)}), 409
     except KeyError as ke:
         return jsonify({"status": "error", "message": str(ke)}), 404
     except PermissionError as pe:
@@ -960,7 +1030,7 @@ def api_resume_interview_session(session_id: str):
     )
 
     try:
-        from utils.interview_session_service import resume_interview_session
+        from utils.interview_session_service import SessionCompletedError, resume_interview_session
         result = resume_interview_session(
             session_id=session_id,
             student_id=str(student_id)
@@ -970,6 +1040,8 @@ def api_resume_interview_session(session_id: str):
             "message": "Interview session resumed.",
             "data": result
         }), 200
+    except SessionCompletedError as sce:
+        return jsonify({"status": "error", "success": False, "completed": True, "message": str(sce)}), 409
     except KeyError as ke:
         return jsonify({"status": "error", "message": str(ke)}), 404
     except PermissionError as pe:
@@ -1128,7 +1200,7 @@ def reset_interview_session(analysis_id: str):
             conn = get_db_connection()
             c = conn.cursor()
             c.execute("UPDATE interviews SET status = 'In Progress' WHERE id = ?", (session_id,))
-            c.execute("UPDATE interview_session_state SET status = 'In Progress', pause_timestamp = NULL WHERE session_id = ?", (session_id,))
+            c.execute("UPDATE interview_session_state SET status = 'In Progress', current_question_index = 0, last_paused_at = NULL WHERE session_id = ?", (session_id,))
             conn.commit()
             conn.close()
         except Exception as e_st:

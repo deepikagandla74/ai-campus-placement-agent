@@ -47,6 +47,26 @@ def _migration_001_core_schema(cursor: sqlite3.Cursor) -> None:
         )
     """)
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS interview_answers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT NOT NULL,
+            analysis_id TEXT NOT NULL DEFAULT '',
+            question_index INTEGER NOT NULL,
+            question_text TEXT NOT NULL DEFAULT '',
+            question_type TEXT NOT NULL DEFAULT 'Technical',
+            answer_text TEXT NOT NULL DEFAULT '',
+            score REAL NOT NULL DEFAULT 0.0,
+            technical_accuracy REAL,
+            communication_score REAL,
+            confidence_score REAL,
+            verbal_clarity_score REAL,
+            evaluation_json TEXT NOT NULL DEFAULT '{}',
+            attempt_number INTEGER NOT NULL DEFAULT 1,
+            submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(session_id, question_index)
+        )
+    """)
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS batch_comparisons (
             id TEXT PRIMARY KEY,
             student_id TEXT DEFAULT 'default_student',

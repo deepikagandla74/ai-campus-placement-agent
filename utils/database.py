@@ -150,6 +150,28 @@ def init_db() -> None:
             )
         """)
 
+        # Table 2b: Per-answer & score SQLite persistence (#1504)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS interview_answers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                analysis_id TEXT NOT NULL DEFAULT '',
+                question_index INTEGER NOT NULL,
+                question_text TEXT NOT NULL DEFAULT '',
+                question_type TEXT NOT NULL DEFAULT 'Technical',
+                answer_text TEXT NOT NULL DEFAULT '',
+                score REAL NOT NULL DEFAULT 0.0,
+                technical_accuracy REAL,
+                communication_score REAL,
+                confidence_score REAL,
+                verbal_clarity_score REAL,
+                evaluation_json TEXT NOT NULL DEFAULT '{}',
+                attempt_number INTEGER NOT NULL DEFAULT 1,
+                submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(session_id, question_index)
+            )
+        """)
+
         # Table 3: Store multi-company batch comparisons & offer likelihood matrices
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS batch_comparisons (
@@ -1614,9 +1636,7 @@ def get_interview_session(interview_id: str) -> dict:
         conn.close()
 
 def update_interview_session(interview_id: str, current_question_index: int, answers_list: list, completed: bool) -> None:
-    """
-    Updates the progress, answer list, and completion status of an active interview session.
-    """
+    """Updates the progress, answer list, and completion status of an active interview session."""
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
@@ -7201,7 +7221,9 @@ from db.interviews import (
     create_preparation_note,
     delete_preparation_note,
     delete_student_gd_attempts,
+    ensure_interview_answers_table,
     get_gd_attempt_by_id,
+    get_interview_answers,
     get_interview_bookmark_by_id,
     get_interview_bookmark_practice_stats,
     get_interview_bookmarks,

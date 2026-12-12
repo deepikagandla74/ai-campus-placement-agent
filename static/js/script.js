@@ -4095,6 +4095,7 @@ function initMockInterview() {
 
     try {
       const isRetrySubmission = chatForm.getAttribute("data-is-retry") === "true";
+      const sessionId = chatForm.getAttribute("data-session-id") || analysisId;
       const response = await fetch(`/interview/${analysisId}/submit`, {
         method: "POST",
         headers: {
@@ -4102,6 +4103,7 @@ function initMockInterview() {
           "X-Requested-With": "XMLHttpRequest",
         },
         body: JSON.stringify({
+          session_id: sessionId,
           answer: answer,
           question_index: questionIndex,
           is_retry: isRetrySubmission,

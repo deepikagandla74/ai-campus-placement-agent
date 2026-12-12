@@ -29,6 +29,10 @@ STATUS_COMPLETED = "Completed"
 VALID_STATUSES = {STATUS_IN_PROGRESS, STATUS_PAUSED, STATUS_COMPLETED}
 
 
+class SessionCompletedError(ValueError):
+    """Raised when an operation attempts to pause or resume an already completed interview session."""
+
+
 def ensure_interview_session_pause_table(conn=None) -> None:
     """
     Ensures interview session status and snapshot metadata columns/tables exist.
@@ -92,6 +96,8 @@ def pause_interview_session(
         row = cursor.fetchone()
         if not row:
             raise KeyError(f"Interview session '{session_id}' not found.")
+        if bool(row["completed"]):
+            raise SessionCompletedError("Completed interview sessions cannot be paused.")
 
         analysis_id = row["analysis_id"]
 
@@ -171,6 +177,8 @@ def resume_interview_session(
         row = cursor.fetchone()
         if not row:
             raise KeyError(f"Interview session '{session_id}' not found.")
+        if bool(row["completed"]):
+            raise SessionCompletedError("Completed interview sessions cannot be paused.")
 
         analysis_id = row["analysis_id"]
 
@@ -186,19 +194,24 @@ def resume_interview_session(
         questions = json.loads(row["questions_json"] or "[]")
         answers = json.loads(row["answers_json"] or "[]")
         is_completed = bool(row["completed"])
+        if is_completed:
+            raise SessionCompletedError("Completed interview sessions cannot be resumed.")
 
         # Fetch paused metadata
         cursor.execute("SELECT * FROM interview_session_state WHERE session_id = ?", (session_id,))
         state_row = cursor.fetchone()
 
-        if is_completed:
-            status = STATUS_COMPLETED
-            draft_answer = ""
-            current_idx = len(questions) - 1
-        else:
-            status = STATUS_IN_PROGRESS
-            draft_answer = state_row["saved_draft_answer"] if state_row else ""
-            current_idx = state_row["current_question_index"] if state_row else row["current_question_index"]
+        furthest_answered = max(
+            (a.get("question_index", -1) for a in answers if isinstance(a, dict)),
+            default=-1,
+        )
+        base_idx = state_row["current_question_index"] if state_row else row["current_question_index"]
+        row_idx = int(row["current_question_index"] or 0)
+        status = STATUS_IN_PROGRESS
+        draft_answer = state_row["saved_draft_answer"] if state_row else ""
+        current_idx = max(int(base_idx or 0), row_idx, furthest_answered + 1)
+        if questions:
+            current_idx = min(current_idx, len(questions) - 1)
 
         now_iso = dt.datetime.utcnow().isoformat()
 

@@ -659,6 +659,10 @@
                 <div id="currentQuestionText" class="fw-semibold text-dark fs-6 lh-base">{{ current_q.question }}</div>
               </div>
             {% else %}
+              <div class="alert alert-secondary border rounded-3 mb-3 small" id="completedSessionBanner" role="status">
+                <i class="fa-solid fa-lock me-1"></i>
+                <strong>Session Completed:</strong> This interview session has finished and is saved to your history. Completed sessions cannot be resumed.
+              </div>
               <div class="chat-bubble chat-bubble-agent">
                 <div class="d-flex align-items-center gap-2 mb-2">
                   <i class="fa-solid fa-circle-check text-success fs-5"></i>
