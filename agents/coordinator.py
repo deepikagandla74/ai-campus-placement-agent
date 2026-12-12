@@ -8,6 +8,7 @@ import config
 from utils.analysis_cache import get_cached_analysis, set_cached_analysis
 from utils.gemini import generate_structured_json
 from utils.logger import bind_log_context, get_logger
+from utils.logger_config import get_current_request_id, register_sensitive_text
 from utils.gemini import (
     generate_json_response,
     stream_json_response_sections,
@@ -84,6 +85,7 @@ Candidate Resume Text:
         resume_text: str,
         selected_options: Optional[Dict[str, Any]] = None,
         bypass_cache: bool = False,
+        analysis_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Executes the multi-agent evaluation:
@@ -92,6 +94,13 @@ Candidate Resume Text:
            tagged with the active `Config.PROMPT_VERSION` and TTL expiry.
         """
         options = dict(selected_options or {})
+        register_sensitive_text(resume_text)
+        register_sensitive_text(options.get("job_description"))
+        bind_log_context(
+            request_id=get_current_request_id(),
+            session_id=str(user_id or "-"),
+            analysis_id=str(analysis_id or "-"),
+        )
 
         if not bypass_cache:
             cached_result = get_cached_analysis(
@@ -138,6 +147,9 @@ Candidate Resume Text:
         Runs the placement preparation analysis workflow using a single Gemini model call.
         Optionally emits progress milestones via on_progress callback if supplied.
         """
+        register_sensitive_text(resume_text)
+        register_sensitive_text(job_description)
+        bind_log_context(request_id=get_current_request_id())
         logger.info(f"CoordinatorAgent: Starting analysis cycle for company target: '{company_name}'")
         if on_progress:
             on_progress("step2", "ResumeAgent", "Evaluating resume formatting, bullet points, and ATS compatibility...", 30)

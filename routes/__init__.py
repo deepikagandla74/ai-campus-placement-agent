@@ -804,13 +804,19 @@ def create_app(config_override=None) -> Flask:
 
     @app.before_request
     def assign_request_id():
-        """Assign or extract an X-Request-ID for distributed tracing and structured correlation (#301)."""
+        """Assign or extract an X-Request-ID for distributed tracing and structured correlation (#301, #1501)."""
+        import re
         from flask import g
-        req_id = request.headers.get("X-Request-ID")
+        from utils.logger import bind_log_context
+
+        raw_req_id = request.headers.get("X-Request-ID") or ""
+        req_id = re.sub(r"[\r\n]+", "", raw_req_id).strip()[:128]
         if not req_id:
             req_id = str(uuid.uuid4())
         g.request_id = req_id
         set_current_request_id(req_id)
+        sess_id = flask_session.get("user_id") or flask_session.get("_id") or "-"
+        bind_log_context(request_id=req_id, session_id=str(sess_id))
 
 
     @app.before_request

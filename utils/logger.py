@@ -6,7 +6,18 @@ import sys
 import uuid
 from typing import Any, Optional
 
-from flask import Flask, g, has_request_context, request, session
+try:
+    from flask import Flask, g, has_request_context, request, session
+    _HAS_FLASK = True
+except ImportError:  # pragma: no cover - allow non-Flask usage/testing
+    Flask = Any  # type: ignore[misc,assignment]
+    g = None
+    request = None
+    session = {}
+    _HAS_FLASK = False
+
+    def has_request_context() -> bool:
+        return False
 
 # Context variables so background/agent calls inherit request_id & session_id seamlessly
 _request_id_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
@@ -19,7 +30,7 @@ PHONE_REGEX = re.compile(
     r"(?<!\w)(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?)?\d{3,5}[\s.-]?\d{4}(?!\w)"
 )
 API_KEY_REGEX = re.compile(
-    r"(AIza[0-9A-Za-z\-_]{20,}|sk-[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9\-._~+/]+=*|"
+    r"(AIza[0-9A-Za-z\-_]{20,}|sk-(?:proj-)?[A-Za-z0-9\-_]{16,}|ghp_[A-Za-z0-9]{20,}|Bearer\s+[A-Za-z0-9\-._~+/]+=*|"
     r"(?:api[_-]?key|secret|token|password|passwd)\s*[=:]\s*['\"]?[^\s,'\";]+['\"]?)",
     re.IGNORECASE,
 )
@@ -79,6 +90,15 @@ def _resolve_active_ids() -> tuple[str, str, str]:
         try:
             sess_id = session.get("user_id") or session.get("_id") or sess_id
         except RuntimeError:
+            pass
+
+    if not req_id or req_id == "-":
+        try:
+            from utils.logger_config import _CURRENT_REQUEST_ID
+            fallback_req_id = _CURRENT_REQUEST_ID.get()
+            if fallback_req_id and fallback_req_id != "-":
+                req_id = fallback_req_id
+        except Exception:
             pass
 
     return (req_id or "-", sess_id or "-", ana_id or "-")

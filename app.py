@@ -9,7 +9,8 @@ import uuid
 import sys
 import logging
 import click
-from flask import Flask, Response, jsonify, render_template, request, sessionfrom routes import create_app
+from flask import Flask, Response, jsonify, render_template, request, session
+from routes import create_app
 from utils.application_tracker import (
     APPLICATION_STATUSES,
     ApplicationTrackerError,

@@ -46,8 +46,10 @@ RESUME_HEADER_REGEX = re.compile(
     r'(?i)\b(curriculum\s+vitae|resume\s+summary|education|work\s+experience|professional\s+experience|technical\s+skills|projects|academic\s+background)\b'
 )
 
-# API Key and Secret Patterns (#497)
+# API Key and Secret Patterns (#497, #1501)
 GOOGLE_API_KEY_REGEX = re.compile(r'\bAIza[0-9A-Za-z\-_]{25,}\b')
+OPENAI_API_KEY_REGEX = re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9\-_]{16,}\b')
+GITHUB_TOKEN_REGEX = re.compile(r'\bgh[pousr]_[A-Za-z0-9]{20,}\b')
 URL_API_KEY_REGEX = re.compile(r'([?&](?:key|api_key|token)=)[^&\s\'"]+', re.IGNORECASE)
 HEADER_API_KEY_REGEX = re.compile(r'(?i)(?:x-goog-api-key|authorization|bearer)\s*[:=]\s*[\'"]?([A-Za-z0-9_\-\.]{16,})[\'"]?')
 ASSIGNED_API_KEY_REGEX = re.compile(r'(?i)(?:api[_-]?key|secret[_-]?key|access[_-]?token)\s*[:=]\s*[\'"]?([A-Za-z0-9_\-]{16,})[\'"]?')
@@ -57,7 +59,7 @@ def get_current_request_id() -> str:
     """
     Retrieves the active request correlation ID.
     Checks Flask request context `g.request_id` or header `X-Request-ID`,
-    falling back to context variable or '-' for non-HTTP contexts.
+    falling back to context variables or '-' for non-HTTP contexts.
     """
     try:
         from flask import has_request_context, g, request
@@ -69,7 +71,17 @@ def get_current_request_id() -> str:
                 return str(req_id)
     except Exception:
         pass
-    return _CURRENT_REQUEST_ID.get() or "-"
+    active = _CURRENT_REQUEST_ID.get()
+    if active and active != "-":
+        return active
+    try:
+        from utils.logger import _request_id_ctx
+        alt = _request_id_ctx.get()
+        if alt and alt != "-":
+            return alt
+    except Exception:
+        pass
+    return "-"
 
 
 def set_current_request_id(request_id: str) -> None:
@@ -178,16 +190,19 @@ def redact_text(text: Any) -> str:
         # Detected multiple resume section headers in the log line
         text = f"[REDACTED_RESUME_CONTENT len={len(text)}]"
 
-    # 7. Redact Google API keys, URLs with keys, and secret tokens (#497)
+    # 7. Redact Google/OpenAI/GitHub API keys, URLs with keys, and secret tokens (#497, #1501)
     text = GOOGLE_API_KEY_REGEX.sub("[REDACTED_API_KEY]", text)
+    text = OPENAI_API_KEY_REGEX.sub("[REDACTED_API_KEY]", text)
+    text = GITHUB_TOKEN_REGEX.sub("[REDACTED_API_KEY]", text)
     text = URL_API_KEY_REGEX.sub(r"\g<1>[REDACTED_API_KEY]", text)
     text = HEADER_API_KEY_REGEX.sub("[REDACTED_API_KEY]", text)
     text = ASSIGNED_API_KEY_REGEX.sub("[REDACTED_API_KEY]", text)
     try:
         import config
-        known_key = getattr(config, "GEMINI_API_KEY", "")
-        if known_key and len(known_key) >= 8 and known_key != "YOUR_GEMINI_API_KEY_HERE":
-            text = text.replace(known_key, "[REDACTED_API_KEY]")
+        for cfg_attr in ("GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_API_KEY", "FLASK_SECRET_KEY"):
+            known_key = str(getattr(config, cfg_attr, "") or "").strip()
+            if len(known_key) >= 12 and known_key != "YOUR_GEMINI_API_KEY_HERE":
+                text = text.replace(known_key, "[REDACTED_API_KEY]")
     except Exception:
         pass
 
@@ -212,6 +227,16 @@ class SensitiveDataRedactionFilter(logging.Filter):
     """
     def filter(self, record: logging.LogRecord) -> bool:
         try:
+            # Redact dict arguments keyed by resume/secret names before formatting
+            if isinstance(record.args, dict):
+                record.args = {
+                    k: (
+                        "[REDACTED_RESUME]"
+                        if "resume" in str(k).lower()
+                        else ("[REDACTED_API_KEY]" if any(s in str(k).lower() for s in ("api_key", "secret", "token", "password")) else v)
+                    )
+                    for k, v in record.args.items()
+                }
             # Render message with arguments safely
             raw_msg = record.getMessage()
             clean_msg = redact_text(raw_msg)
