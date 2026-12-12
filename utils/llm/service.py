@@ -187,7 +187,7 @@ def calculate_backoff_delay(
 
     if jitter_flag and base_delay > 0:
         jitter_val = random.uniform(0.0, max(0.05, 0.25 * base_delay))
-        return base_delay + jitter_val
+        return min(max_d, base_delay + jitter_val)
     return base_delay
 
 
@@ -355,6 +355,7 @@ def _execute_with_retry(
     model: Optional[str] = None,
     temperature: float = 0.2,
     max_retries: Optional[int] = None,
+    max_attempts: Optional[int] = None,
     initial_delay: Optional[float] = None,
     backoff_factor: Optional[float] = None,
     max_delay: Optional[float] = None,
@@ -371,11 +372,16 @@ def _execute_with_retry(
     active_provider = provider or get_provider()
     display_label = _provider_display_label(active_provider)
 
-    retries = (
-        max_retries
-        if max_retries is not None
-        else getattr(config, "AI_RETRY_ATTEMPTS", getattr(config, "GEMINI_RETRY_ATTEMPTS", 3))
-    )
+    if max_attempts is not None:
+        total_attempts = max(1, min(int(max_attempts), 3))
+        retries = total_attempts - 1
+    elif max_retries is not None:
+        retries = max(0, int(max_retries))
+        total_attempts = max(1, retries + 1)
+    else:
+        default_retries = getattr(config, "AI_RETRY_ATTEMPTS", getattr(config, "GEMINI_RETRY_ATTEMPTS", 2))
+        total_attempts = max(1, min(int(default_retries) + 1, 3))
+        retries = total_attempts - 1
     init_d = (
         initial_delay
         if initial_delay is not None
@@ -530,6 +536,7 @@ def generate_text(
     model: Optional[str] = None,
     temperature: float = 0.2,
     max_retries: Optional[int] = None,
+    max_attempts: Optional[int] = None,
     initial_delay: Optional[float] = None,
     backoff_factor: Optional[float] = None,
     max_delay: Optional[float] = None,
@@ -551,6 +558,7 @@ def generate_text(
         model=model,
         temperature=temperature,
         max_retries=max_retries,
+        max_attempts=max_attempts,
         initial_delay=initial_delay,
         backoff_factor=backoff_factor,
         max_delay=max_delay,
@@ -584,6 +592,7 @@ def generate_json(
     model: Optional[str] = None,
     temperature: float = 0.2,
     max_retries: Optional[int] = None,
+    max_attempts: Optional[int] = None,
     initial_delay: Optional[float] = None,
     backoff_factor: Optional[float] = None,
     max_delay: Optional[float] = None,
@@ -606,6 +615,7 @@ def generate_json(
         model=model,
         temperature=temperature,
         max_retries=max_retries,
+        max_attempts=max_attempts,
         initial_delay=initial_delay,
         backoff_factor=backoff_factor,
         max_delay=max_delay,

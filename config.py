@@ -214,11 +214,12 @@ OCR_MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "5"))
 OCR_TIMEOUT_SECONDS = float(os.getenv("OCR_TIMEOUT_SECONDS", "20.0"))
 OCR_MAX_FILE_BYTES = int(os.getenv("OCR_MAX_FILE_BYTES", str(5 * 1024 * 1024)))
 
-# Gemini API Transient Error Retry & Exponential Backoff Configurations (Issue #155, #497)
-# Transient errors (429 rate limit, 500/503 server errors, network timeouts) are retried automatically.
-# Permanent errors (400 bad request, 401/403 invalid credentials) fail fast without retry.
-GEMINI_RETRY_ATTEMPTS = int(os.getenv("GEMINI_RETRY_ATTEMPTS", os.getenv("GEMINI_MAX_RETRIES", "3")))
+# Gemini API Transient Error Retry & Exponential Backoff Configurations (Issue #155, #497, #1499)
+# Transient errors (HTTP 429, 500, 503 and network timeouts) are retried with bounded attempts (max 3).
+# Permanent errors (400, 401, 403, 404, 502, 504) fail fast without retry.
+GEMINI_RETRY_ATTEMPTS = int(os.getenv("GEMINI_RETRY_ATTEMPTS", os.getenv("GEMINI_MAX_RETRIES", "2")))
 GEMINI_MAX_RETRIES = GEMINI_RETRY_ATTEMPTS
+GEMINI_MAX_ATTEMPTS = int(os.getenv("GEMINI_MAX_ATTEMPTS", str(min(3, max(1, GEMINI_RETRY_ATTEMPTS + 1)))))
 GEMINI_RETRY_INITIAL_DELAY = float(os.getenv("GEMINI_RETRY_INITIAL_DELAY", "1.0"))  # in seconds (e.g. 1s, 2s, 4s)
 GEMINI_RETRY_BACKOFF_FACTOR = float(os.getenv("GEMINI_RETRY_BACKOFF_FACTOR", "2.0"))
 GEMINI_RETRY_MAX_DELAY = float(os.getenv("GEMINI_RETRY_MAX_DELAY", "10.0"))  # in seconds

@@ -149,6 +149,9 @@ class AIRateLimitError(AIAnalysisError):
         )
 
 
+RETRYABLE_HTTP_STATUS_CODES = frozenset({429, 500, 503})
+
+
 class AINetworkError(AIAnalysisError):
     """Raised when network connectivity, DNS, or socket connection to the AI provider fails."""
 
@@ -156,6 +159,7 @@ class AINetworkError(AIAnalysisError):
         self,
         message: str = "Network connection failed",
         user_friendly_message: Optional[str] = None,
+        retryable: bool = True,
     ):
         super().__init__(
             message=message,
@@ -164,7 +168,7 @@ class AINetworkError(AIAnalysisError):
                 "Unable to connect to the AI service due to a network connection issue. "
                 "The AI service is busy, please try again in a minute."
             ),
-            retryable=True,
+            retryable=retryable,
         )
 
 
@@ -175,6 +179,7 @@ class AITimeoutError(AINetworkError):
         self,
         message: str = "AI request timed out",
         user_friendly_message: Optional[str] = None,
+        retryable: bool = True,
     ):
         super().__init__(
             message=message,
@@ -183,6 +188,7 @@ class AITimeoutError(AINetworkError):
                 "The AI service is busy and took too long to respond. "
                 "Network timeout while connecting to AI service. Please check your connection and retry in a minute."
             ),
+            retryable=retryable,
         )
 
 
@@ -226,12 +232,13 @@ class AIResponseFormatError(AIAnalysisError):
 
 
 class AIServiceUnavailableError(AIAnalysisError):
-    """Raised when the AI provider returns 500, 502, 503, or overload errors."""
+    """Raised when the AI provider returns 500, 503, or overload errors."""
 
     def __init__(
         self,
         message: str = "AI service temporarily unavailable",
         user_friendly_message: Optional[str] = None,
+        retryable: bool = True,
     ):
         super().__init__(
             message=message,
@@ -240,7 +247,7 @@ class AIServiceUnavailableError(AIAnalysisError):
                 "The AI service is busy, please try again in a minute. "
                 "The service is temporarily experiencing downtime or service maintenance."
             ),
-            retryable=True,
+            retryable=retryable,
         )
 
 
@@ -266,7 +273,10 @@ def format_ai_error_for_user(exc: Exception) -> str:
     Guarantees that raw exceptions, internal traces, or API keys are never exposed to the user.
     """
     if isinstance(exc, AIAnalysisError):
-        return scrub_api_key(exc.user_friendly_message)
+        safe_msg = scrub_api_key(exc.user_friendly_message)
+        if "traceback" in safe_msg.lower():
+            return "The AI service encountered a temporary error. Please try again in a minute."
+        return safe_msg
 
     err_str = scrub_api_key(str(exc)).lower()
     if "rate limit" in err_str or "quota" in err_str or "429" in err_str or "resource_exhausted" in err_str:
@@ -296,38 +306,62 @@ def format_ai_error_for_user(exc: Exception) -> str:
 def _classify_http_status(code: Optional[int], msg: str, provider_label: str = "AI provider") -> Optional[AIAnalysisError]:
     """Maps an HTTP status code + error text into the canonical application error hierarchy."""
     msg_lower = (msg or "").lower()
+    explicit_retryable = True if code is None else (code in RETRYABLE_HTTP_STATUS_CODES)
 
-    if code in (408, 504) or "504" in msg or "deadline_exceeded" in msg_lower or "timed out" in msg_lower or "timeout" in msg_lower:
-        return AITimeoutError(f"{provider_label} timeout: {msg}")
+    if code in (408, 504) or (code is None and ("504" in msg or "deadline_exceeded" in msg_lower or "timed out" in msg_lower or "timeout" in msg_lower)):
+        return AITimeoutError(
+            f"{provider_label} timeout: {msg}",
+            retryable=(code in RETRYABLE_HTTP_STATUS_CODES) if code is not None else ("504" not in msg),
+        )
 
-    if code == 429 or "429" in msg or "resource_exhausted" in msg_lower or "quota" in msg_lower or "rate limit" in msg_lower:
+    if code == 429 or (code is None and ("429" in msg or "resource_exhausted" in msg_lower or "quota" in msg_lower or "rate limit" in msg_lower)):
         return AIRateLimitError(f"{provider_label} quota exceeded: {msg}")
 
     if (
         code in (401, 403)
-        or "401" in msg
-        or "403" in msg
-        or ("invalid_argument" in msg_lower and "key" in msg_lower)
-        or "permission_denied" in msg_lower
-        or "unauthenticated" in msg_lower
-        or "unauthorized" in msg_lower
-        or "invalid_api_key" in msg_lower
-        or "api key not valid" in msg_lower
-        or "api_key_invalid" in msg_lower
+        or (
+            code is None
+            and (
+                "401" in msg
+                or "403" in msg
+                or ("invalid_argument" in msg_lower and "key" in msg_lower)
+                or "permission_denied" in msg_lower
+                or "unauthenticated" in msg_lower
+                or "unauthorized" in msg_lower
+                or "invalid_api_key" in msg_lower
+                or "api key not valid" in msg_lower
+                or "api_key_invalid" in msg_lower
+            )
+        )
     ):
         return AIAuthError(f"{provider_label} authentication failed: {msg}")
 
     if (
         code in (500, 502, 503, 529)
-        or any(c in msg for c in ("500", "502", "503"))
-        or "unavailable" in msg_lower
-        or "overloaded" in msg_lower
-        or "internal error" in msg_lower
+        or (
+            code is None
+            and (
+                any(c in msg for c in ("500", "503"))
+                or "unavailable" in msg_lower
+                or "overloaded" in msg_lower
+                or "internal error" in msg_lower
+            )
+        )
     ):
-        return AIServiceUnavailableError(f"{provider_label} temporarily unavailable: {msg}")
+        return AIServiceUnavailableError(
+            f"{provider_label} temporarily unavailable: {msg}",
+            retryable=explicit_retryable,
+        )
 
-    if code in (400, 404, 422) or "invalid_argument" in msg_lower or "bad request" in msg_lower:
+    if code in (400, 404, 422) or (code is None and ("invalid_argument" in msg_lower or "bad request" in msg_lower)):
         return AIBadRequestError(f"{provider_label} Bad Request: {msg}")
+
+    if code is not None:
+        return AIAnalysisError(
+            f"{provider_label} HTTP {code} error: {msg}",
+            user_friendly_message="The AI service returned an unexpected error. Please try again later.",
+            retryable=(code in RETRYABLE_HTTP_STATUS_CODES),
+        )
 
     return None
 
@@ -335,8 +369,8 @@ def _classify_http_status(code: Optional[int], msg: str, provider_label: str = "
 def classify_provider_error(exc: Exception, provider_name: Optional[str] = None) -> AIAnalysisError:
     """
     Translates any provider/SDK/HTTP/network exception into canonical AIAnalysisError subclasses.
-    Differentiates transient errors (429, 500, 502, 503, timeouts, connection errors)
-    from permanent errors (400, 401, 403, 404, malformed format).
+    Differentiates transient errors (HTTP 429, 500, 503, socket timeouts, connection errors)
+    from permanent errors (400, 401, 403, 404, 502, 504, malformed format).
     """
     if isinstance(exc, AIAnalysisError):
         return exc
@@ -346,39 +380,6 @@ def classify_provider_error(exc: Exception, provider_name: Optional[str] = None)
     exc_type_name = type(exc).__name__.lower()
     exc_module = getattr(type(exc), "__module__", "").lower()
 
-    # 1. Timeouts (Transient)
-    if (
-        isinstance(exc, (socket.timeout, TimeoutError))
-        or "timeout" in exc_type_name
-        or "timeout" in exc_module
-        or "deadline" in clean_exc_str.lower()
-        or "timed out" in clean_exc_str.lower()
-    ):
-        return AITimeoutError(f"Network timeout contacting {provider_label}: {clean_exc_str}")
-
-    # 2. URLError / HTTP Client Network Failures (Transient)
-    if isinstance(exc, urllib.error.HTTPError):
-        body = ""
-        try:
-            raw_body = exc.read()
-            if isinstance(raw_body, bytes):
-                body = scrub_api_key(raw_body.decode("utf-8", errors="ignore"))
-        except Exception:
-            body = ""
-        combined = f"HTTP {exc.code}: {clean_exc_str}" + (f" ({body[:300]})" if body else "")
-        mapped = _classify_http_status(exc.code, combined, provider_label=provider_label)
-        return mapped or AIAnalysisError(f"{provider_label} HTTP error: {combined}", retryable=False)
-
-    if isinstance(exc, urllib.error.URLError):
-        reason_str = scrub_api_key(str(getattr(exc, "reason", exc)))
-        if "timed out" in reason_str.lower() or "timeout" in reason_str.lower():
-            return AITimeoutError(f"Network timeout contacting {provider_label}: {reason_str}")
-        return AINetworkError(f"Network connection failed contacting {provider_label}: {reason_str}")
-
-    if isinstance(exc, (ConnectionError, ConnectionResetError, BrokenPipeError)):
-        return AINetworkError(f"Network connection failed contacting {provider_label}: {clean_exc_str}")
-
-    # 3. Google GenAI APIError or any exception carrying an HTTP status/code attribute
     status_code = getattr(exc, "code", None)
     if status_code is None:
         status_code = getattr(exc, "status_code", None)
@@ -391,12 +392,44 @@ def classify_provider_error(exc: Exception, provider_name: Optional[str] = None)
     except Exception:
         is_google_api_error = False
 
+    # 1. Explicit HTTP Errors (only 429, 500, 503 are retryable)
+    if isinstance(exc, urllib.error.HTTPError):
+        body = ""
+        try:
+            raw_body = exc.read()
+            if isinstance(raw_body, bytes):
+                body = scrub_api_key(raw_body.decode("utf-8", errors="ignore"))
+        except Exception:
+            body = ""
+        combined = f"HTTP {exc.code}: {clean_exc_str}" + (f" ({body[:300]})" if body else "")
+        mapped = _classify_http_status(exc.code, combined, provider_label=provider_label)
+        return mapped or AIAnalysisError(f"{provider_label} HTTP error: {combined}", retryable=False)
+
     if is_google_api_error or status_code is not None:
         label = "Gemini API" if is_google_api_error else provider_label
         mapped = _classify_http_status(status_code, clean_exc_str, provider_label=label)
         if mapped is not None:
             return mapped
         return AIAnalysisError(f"{label} Error: {clean_exc_str}", retryable=False)
+
+    # 2. Timeouts & Network Socket Failures (Transient)
+    if (
+        isinstance(exc, (socket.timeout, TimeoutError))
+        or "timeout" in exc_type_name
+        or "timeout" in exc_module
+        or "deadline" in clean_exc_str.lower()
+        or "timed out" in clean_exc_str.lower()
+    ):
+        return AITimeoutError(f"Network timeout contacting {provider_label}: {clean_exc_str}")
+
+    if isinstance(exc, urllib.error.URLError):
+        reason_str = scrub_api_key(str(getattr(exc, "reason", exc)))
+        if "timed out" in reason_str.lower() or "timeout" in reason_str.lower():
+            return AITimeoutError(f"Network timeout contacting {provider_label}: {reason_str}")
+        return AINetworkError(f"Network connection failed contacting {provider_label}: {reason_str}")
+
+    if isinstance(exc, (ConnectionError, ConnectionResetError, BrokenPipeError)):
+        return AINetworkError(f"Network connection failed contacting {provider_label}: {clean_exc_str}")
 
     # 4. String-based fallback classification
     err_str = clean_exc_str.lower()
