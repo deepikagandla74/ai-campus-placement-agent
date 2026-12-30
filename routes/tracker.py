@@ -4676,63 +4676,6 @@ def api_generate_interview_reply():
         return jsonify({"success": True, **draft}), 200
     except ValidationError as ve:
         return jsonify(ve.to_dict()), 400
-        return jsonify({"success": True, "event": event, "progression": get_student_progression(str(student_id))}), 201
-
-    return jsonify({"success": True, **get_student_progression(str(student_id))}), 200
-
-
-@tracker_bp.route("/bgv-readiness", methods=["GET"])
-def bgv_readiness_page():
-    """Render the Background-Verification (BGV) readiness pack page."""
-    from utils.bgv_readiness_service import get_bgv_readiness_pack
-
-    return render_template("bgv_readiness.html", pack=get_bgv_readiness_pack())
-
-
-@tracker_bp.route("/api/bgv/readiness-pack", methods=["GET"])
-def api_bgv_readiness_pack():
-    """Return the BGV checklist, gap templates, tier timelines, and reminder schedule."""
-    from utils.bgv_readiness_service import get_bgv_readiness_pack
-
-    return jsonify({"success": True, **get_student_progression(str(student_id))}), 200
-
-
-@tracker_bp.route("/api/tracker/outreach/generate", methods=["POST"])
-def api_generate_lifecycle_outreach():
-    """Generates a cover letter or thank-you note prefilled with application context."""
-    from utils.lifecycle_outreach_service import generate_lifecycle_outreach
-
-    payload = request.get_json(silent=True) or {}
-    draft = generate_lifecycle_outreach(
-        company_name=payload.get("company_name") or "",
-        role_title=payload.get("role_title") or "",
-        doc_type=payload.get("doc_type") or "cover_letter",
-        tone=payload.get("tone") or "professional",
-        job_description=payload.get("job_description") or "",
-    )
-    return jsonify({"success": True, **draft}), 200
-
-
-@tracker_bp.route("/api/tracker/outreach/mark-sent", methods=["POST"])
-def api_mark_lifecycle_outreach_sent():
-    """Records follow-up send-tracking for a cover letter or thank-you note."""
-    from utils.lifecycle_outreach_service import mark_outreach_sent
-
-    student_id = flask_session.get("user_id") or flask_session.get("student_id") or "default_student"
-    if request.method == "POST":
-        payload = request.get_json(silent=True) or {}
-        domain = (payload.get("domain") or "DSA & Coding").strip()
-        event_type = (payload.get("event_type") or "drill_completed").strip()
-        xp_amount = int(payload.get("xp_amount") or 10)
-        event = record_xp_event(
-            student_id=str(student_id),
-            domain=domain,
-            event_type=event_type,
-            xp_amount=xp_amount,
-        )
-        return jsonify({"success": True, "event": event, "progression": get_student_progression(str(student_id))}), 201
-
-    return jsonify({"success": True, **get_student_progression(str(student_id))}), 200
 
 
 @tracker_bp.route("/api/hackathons/<entry_id>/toggle-resume", methods=["POST"])

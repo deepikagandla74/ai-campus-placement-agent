@@ -4932,38 +4932,6 @@ def api_admin_edit_question(question_id: str):
             reason=reason,
         )
         return jsonify({"success": True, **result}), 200
-
-
-@interview_bp.route("/interview/<analysis_id>/day-before", methods=["GET"])
-def day_before_one_pager_view(analysis_id: str):
-    """Renders or downloads (HTML/PDF) the Day Before one-pager for a scheduled interview."""
-    from utils.day_before_one_pager_service import (
-        build_day_before_one_pager,
-        generate_day_before_pdf,
-    )
-
-    rec = get_analysis(analysis_id)
-    if not rec or not _is_student_authorized(rec):
-        flash("Analysis not found.", "warning")
-        return redirect(url_for("index"))
-
-    session = get_interview_session(analysis_id) or {}
-    past_qs = [str(a.get("question") or "") for a in (session.get("answers") or [])]
-    one_pager = build_day_before_one_pager(
-        company_name=rec.get("company_name") or "Target Company",
-        target_role=rec.get("job_title") or rec.get("target_role") or "Software Engineer",
-        interview_date=request.args.get("date") or "Scheduled Interview",
-        past_questions=past_qs,
-    )
-
-    if (request.args.get("format") or "").strip().lower() == "pdf":
-        pdf_bytes = generate_day_before_pdf(one_pager)
-        resp = make_response(pdf_bytes)
-        resp.headers["Content-Type"] = "application/pdf"
-        resp.headers["Content-Disposition"] = f"attachment; filename=day_before_{analysis_id}.pdf"
-        return resp
-
-    return render_template("day_before_one_pager.html", analysis_id=analysis_id, one_pager=one_pager)
     except ValueError as ve:
         msg = str(ve)
         status_code = 404 if "not found" in msg.lower() else 400
@@ -4990,38 +4958,6 @@ def api_admin_disable_question(question_id: str):
             reason=reason,
         )
         return jsonify({"success": True, **result}), 200
-
-
-@interview_bp.route("/interview/<analysis_id>/day-before", methods=["GET"])
-def day_before_one_pager_view(analysis_id: str):
-    """Renders or downloads (HTML/PDF) the Day Before one-pager for a scheduled interview."""
-    from utils.day_before_one_pager_service import (
-        build_day_before_one_pager,
-        generate_day_before_pdf,
-    )
-
-    rec = get_analysis(analysis_id)
-    if not rec or not _is_student_authorized(rec):
-        flash("Analysis not found.", "warning")
-        return redirect(url_for("index"))
-
-    session = get_interview_session(analysis_id) or {}
-    past_qs = [str(a.get("question") or "") for a in (session.get("answers") or [])]
-    one_pager = build_day_before_one_pager(
-        company_name=rec.get("company_name") or "Target Company",
-        target_role=rec.get("job_title") or rec.get("target_role") or "Software Engineer",
-        interview_date=request.args.get("date") or "Scheduled Interview",
-        past_questions=past_qs,
-    )
-
-    if (request.args.get("format") or "").strip().lower() == "pdf":
-        pdf_bytes = generate_day_before_pdf(one_pager)
-        resp = make_response(pdf_bytes)
-        resp.headers["Content-Type"] = "application/pdf"
-        resp.headers["Content-Disposition"] = f"attachment; filename=day_before_{analysis_id}.pdf"
-        return resp
-
-    return render_template("day_before_one_pager.html", analysis_id=analysis_id, one_pager=one_pager)
     except ValueError as ve:
         return jsonify({"success": False, "error": str(ve)}), 404
 
@@ -5049,38 +4985,6 @@ def api_admin_restore_question(question_id: str):
             reason=reason,
         )
         return jsonify({"success": True, **result}), 200
-
-
-@interview_bp.route("/interview/<analysis_id>/day-before", methods=["GET"])
-def day_before_one_pager_view(analysis_id: str):
-    """Renders or downloads (HTML/PDF) the Day Before one-pager for a scheduled interview."""
-    from utils.day_before_one_pager_service import (
-        build_day_before_one_pager,
-        generate_day_before_pdf,
-    )
-
-    rec = get_analysis(analysis_id)
-    if not rec or not _is_student_authorized(rec):
-        flash("Analysis not found.", "warning")
-        return redirect(url_for("index"))
-
-    session = get_interview_session(analysis_id) or {}
-    past_qs = [str(a.get("question") or "") for a in (session.get("answers") or [])]
-    one_pager = build_day_before_one_pager(
-        company_name=rec.get("company_name") or "Target Company",
-        target_role=rec.get("job_title") or rec.get("target_role") or "Software Engineer",
-        interview_date=request.args.get("date") or "Scheduled Interview",
-        past_questions=past_qs,
-    )
-
-    if (request.args.get("format") or "").strip().lower() == "pdf":
-        pdf_bytes = generate_day_before_pdf(one_pager)
-        resp = make_response(pdf_bytes)
-        resp.headers["Content-Type"] = "application/pdf"
-        resp.headers["Content-Disposition"] = f"attachment; filename=day_before_{analysis_id}.pdf"
-        return resp
-
-    return render_template("day_before_one_pager.html", analysis_id=analysis_id, one_pager=one_pager)
     except ValueError as ve:
         msg = str(ve)
         status_code = 404 if "not found" in msg.lower() else 400
