@@ -235,7 +235,9 @@ def create_app(config_override=None) -> Flask:
         seconds=app.config["SESSION_TIMEOUT_SECONDS"]
     )
 
-    db_target = app.config.get("DATABASE_PATH", config.DATABASE_PATH)
+    # Use DATABASE_URL (PostgreSQL) if available, otherwise fall back to DATABASE_PATH (SQLite)
+    db_url = app.config.get("DATABASE_URL", config.DATABASE_URL)
+    db_target = db_url if db_url else app.config.get("DATABASE_PATH", config.DATABASE_PATH)
     migrations_dir = app.config.get("MIGRATIONS_DIR")
     try:
         initialize_database(db_target)
