@@ -36,7 +36,13 @@ def test_vercel_configuration_files_exist():
             for build in data["builds"]
         )
         assert "routes" in data
-        assert any(route.get("dest") == "api/index.py" for route in data["routes"])
+        routes = data["routes"]
+        assert any(
+            route.get("src") == "/(.*)" and route.get("dest") == "api/index.py"
+            for route in routes
+        )
+        assert any(route.get("handle") == "filesystem" for route in routes)
+        assert "rewrites" not in data
 
 
 def test_api_index_entrypoint():
