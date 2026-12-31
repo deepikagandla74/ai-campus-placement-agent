@@ -10,6 +10,7 @@ Verifies:
 
 import os
 import json
+import ast
 import pytest
 from pathlib import Path
 from utils.deployment_check import (
@@ -47,6 +48,17 @@ def test_vercel_configuration_files_exist():
 
 def test_api_index_entrypoint():
     """Verify that api.index exports a valid WSGI Flask application callable."""
+    entrypoint = Path(__file__).resolve().parent.parent / "api" / "index.py"
+    module = ast.parse(entrypoint.read_text(encoding="utf-8"))
+    assert any(
+        isinstance(statement, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "app"
+            for target in statement.targets
+        )
+        for statement in module.body
+    )
+
     from api.index import app as vercel_app
     from flask import Flask
     assert isinstance(vercel_app, Flask)

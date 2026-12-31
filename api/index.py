@@ -25,13 +25,15 @@ if not os.getenv("FLASK_SECRET_KEY"):
 
 # Import the Flask application instance with error handling
 try:
-    from app import app
+    from app import app as flask_app
 except Exception as e:
     # Log the error for debugging
     error_msg = f"Flask app import failed: {str(e)}\n{traceback.format_exc()}"
     print(error_msg, file=sys.stderr)
     # Raise a clear error for Vercel
     raise RuntimeError(f"Flask app initialization failed: {error_msg}") from e
+
+app = flask_app
 
 # Vercel Python requires exposing the WSGI app as `app` or `handler`
 # The Flask app is already named `app`, so it will be used automatically
