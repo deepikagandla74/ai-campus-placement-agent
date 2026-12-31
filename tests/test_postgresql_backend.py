@@ -56,6 +56,7 @@ from utils.persistent_db import (
     parse_database_url,
     translate_sql_for_postgres,
 )
+from utils.user_timezone_service import ensure_user_timezone_schema
 
 
 class TestDefaultSQLiteAndUrlParsing:
@@ -85,6 +86,17 @@ class TestDefaultSQLiteAndUrlParsing:
 
         assert not hasattr(cursor, "connection")
         _migration_025_fts5_notes_questions(cursor)
+
+    def test_timezone_schema_uses_postgres_compatible_boolean_default(self):
+        raw_cursor = MagicMock()
+        raw_cursor.description = None
+        raw_cursor.fetchall.return_value = []
+        cursor = PostgresCursorWrapper(raw_cursor)
+
+        ensure_user_timezone_schema(cursor)
+
+        create_table_sql = raw_cursor.execute.call_args_list[0].args[0]
+        assert "auto_detect BOOLEAN NOT NULL DEFAULT TRUE" in create_table_sql
 
     def test_sqlite_url_in_database_url(self, tmp_path, monkeypatch):
         db_file = tmp_path / "uri_sqlite.db"

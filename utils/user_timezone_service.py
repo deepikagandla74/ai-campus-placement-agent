@@ -101,7 +101,7 @@ def ensure_user_timezone_schema(conn_or_cursor: Any) -> None:
         CREATE TABLE IF NOT EXISTS student_timezone_settings (
             user_id TEXT PRIMARY KEY,
             timezone_id TEXT NOT NULL DEFAULT 'UTC',
-            auto_detect BOOLEAN NOT NULL DEFAULT 1,
+            auto_detect BOOLEAN NOT NULL DEFAULT TRUE,
             source TEXT NOT NULL DEFAULT 'browser',
             last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -183,7 +183,7 @@ def set_user_timezone(
                 source = excluded.source,
                 last_updated = excluded.last_updated
             """,
-            (uid, canonical, 1 if auto_detect else 0, eff_source, now_iso),
+            (uid, canonical, bool(auto_detect), eff_source, now_iso),
         )
         conn.commit()
     finally:
@@ -512,11 +512,21 @@ def migrate_existing_streak_data(
                     cursor.execute(
                         """
                         UPDATE student_streaks
-                        SET longest_streak = MAX(longest_streak, ?),
-                            total_active_days = MAX(total_active_days, ?)
+                        SET longest_streak = CASE
+                                WHEN longest_streak < ? THEN ? ELSE longest_streak
+                            END,
+                            total_active_days = CASE
+                                WHEN total_active_days < ? THEN ? ELSE total_active_days
+                            END
                         WHERE student_id = ?
                         """,
-                        (longest_streak, len(existing_dates), sid),
+                        (
+                            longest_streak,
+                            longest_streak,
+                            len(existing_dates),
+                            len(existing_dates),
+                            sid,
+                        ),
                     )
 
         if owns_conn and conn is not None:
