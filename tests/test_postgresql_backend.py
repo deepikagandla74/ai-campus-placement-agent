@@ -31,7 +31,13 @@ from db.connection import (
     table_exists,
     transaction,
 )
-from db.migrations import MIGRATIONS, get_applied_migrations, init_db, run_migrations
+from db.migrations import (
+    MIGRATIONS,
+    _migration_025_fts5_notes_questions,
+    get_applied_migrations,
+    init_db,
+    run_migrations,
+)
 from db.analyses import get_analysis, save_analysis
 from db.interviews import create_interview_session, get_interview_session
 from db.streaks import get_student_streak, record_preparation_activity
@@ -73,6 +79,12 @@ class TestDefaultSQLiteAndUrlParsing:
             assert mode.lower() == "wal"
         finally:
             conn.close()
+
+    def test_fts5_migration_skips_postgres_cursor_without_connection_attribute(self):
+        cursor = PostgresCursorWrapper(MagicMock())
+
+        assert not hasattr(cursor, "connection")
+        _migration_025_fts5_notes_questions(cursor)
 
     def test_sqlite_url_in_database_url(self, tmp_path, monkeypatch):
         db_file = tmp_path / "uri_sqlite.db"

@@ -1515,9 +1515,9 @@ def _migration_025_user_timezone_and_streak_migration(cursor: sqlite3.Cursor) ->
     migrate_existing_streak_data(cursor)
 def _migration_025_fts5_notes_questions(cursor: sqlite3.Cursor) -> None:
     """Create SQLite FTS5 virtual table and sync triggers for application notes and saved questions (#2954)."""
-    conn = cursor.connection
-    if is_postgres_connection(conn):
+    if is_postgres_connection(cursor):
         return
+    conn = cursor.connection
     from utils.fts_search_service import ensure_fts5_search_index
 
     ensure_fts5_search_index(conn)
